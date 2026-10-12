@@ -70,6 +70,9 @@ Item {
   // The look the blur behind the bar was last synced for. A background set by
   // editing shell.json skips the CLI, so the bar syncs Hyprland's blur itself.
   property string glassSyncedLook: ""
+  // bar.overlay: the bar floats above windows and never reserves its strip,
+  // so showing or hiding it does not move tiled windows (Onsen deviation).
+  property bool overlay: false
   property int barConfigSerial: 0
   property string position: "top"
   // Resolves through fontconfig at paint time (Style.font.family defaults
@@ -888,6 +891,7 @@ Item {
       glassSyncedLook = look
       Util.execDetached("omarchy-bar sync-glass")
     }
+    overlay = config.overlay === true
 
     // Each widget keeps its key while it stays in the layout, wherever it
     // moves and whatever its settings, so a config write builds just the
@@ -2052,8 +2056,9 @@ Item {
     property bool reanchoring: false
     visible: !reanchoring && (cutoutWaitOver || !cutoutPending)
     // An explicit zone instead of Auto, so it moves with the surface's
-    // thickness in the same commit (settle below).
-    exclusionMode: root.barHidden ? ExclusionMode.Ignore : ExclusionMode.Normal
+    // thickness in the same commit (settle below). Onsen: an overlay bar
+    // reserves nothing.
+    exclusionMode: root.barHidden || root.overlay ? ExclusionMode.Ignore : ExclusionMode.Normal
     exclusiveZone: surfaceThickness
 
     // sameWindow, not identity: the drag records the QsWindow interface of

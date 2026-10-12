@@ -8,19 +8,26 @@
 -- See https://wiki.hypr.land/Configuring/Basics/Monitors/
 -- List current monitors and supported resolutions with: hyprctl monitors all
 
--- Ignore the monitor panel's saved choices, so this file alone sets every
--- monitor, such as to keep the same setup in your dotfiles across machines.
--- The panel's changes then last only until Hyprland reloads. With the panel
--- off, match a monitor by its description rather than the port it's in:
--- hl.monitor({ output = "desc:Dell Inc. DELL U2723QE", mode = "preferred", position = "auto", scale = 1.5 })
--- omarchy_monitor_panel_settings = false
+-- Onsen: this file alone sets every monitor. The desks are identical TVs
+-- that the panel cannot tell apart, so the layout lives here, in the fork.
+-- The panel's changes last only until Hyprland reloads.
+omarchy_monitor_panel_settings = false
 
--- Scale every monitor without a choice of its own (Omarchy picks "auto").
--- hl.monitor({ output = "", mode = "preferred", position = "auto", scale = 1.6 })
-
--- GTK and XWayland scale, a whole number (Omarchy sets 2 until a scale is
--- chosen in the panel, then follows the lowest monitor scale).
--- hl.env("GDK_SCALE", "1")
+-- Monitor scale is Hyprland's scale for the output. It sizes everything
+-- Wayland-native, accepts fractions (1.6, 1.75), and applies immediately.
+-- "auto" lets Hyprland pick per display. These desks are 42" 4K TVs, and
+-- 1.25 is the step up from 1.
+local omarchy_monitor_scale = "1.25"
+-- The TVs do 120 Hz over HDMI 2.1 but report 60 Hz as preferred, so the mode
+-- is named. The DisplayPort output is enumerated first and feeds the right
+-- desk, the one the firmware shows boot on; auto-left places each later
+-- output to the left of it, so the HDMI desk lands where it stands with no
+-- connector named here.
+hl.monitor({ output = "", mode = "3840x2160@120", position = "auto-left", scale = omarchy_monitor_scale })
+-- The JetKVM on the second DisplayPort output: its own 1080p screen at scale
+-- 1, placed to the left like any later output. Matched by description, so it
+-- follows the KVM and not the port.
+hl.monitor({ output = "desc:JET POWER TECHNOLOGY CO. LTD. JetKVM v1 0xC0FFEE01", mode = "1920x1080@60", position = "auto-left", scale = 1 })
 
 -- Keep a monitor off, such as the phantom output an Apple 6K XDR can show.
 -- hl.monitor({ output = "DP-3", disabled = true })
@@ -35,3 +42,12 @@
 
 -- Variable refresh rate (0 = off, 1 = always, 2 = fullscreen only, 3 = fullscreen games/video).
 -- hl.config({ misc = { vrr = 2 } })
+
+-- GDK scale is GDK_SCALE, the factor GTK draws its own UI at. It's what
+-- sizes X11/XWayland windows, which Omarchy leaves unscaled so they stay
+-- crisp instead of being stretched by the compositor. GTK only honors whole
+-- numbers, so use the nearest integer to the monitor scale, and restart an
+-- app for a change to reach it. With the panel's settings off, Omarchy
+-- leaves GDK_SCALE to this file.
+local omarchy_gdk_scale = 2
+hl.env("GDK_SCALE", tostring(omarchy_gdk_scale))

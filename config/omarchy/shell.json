@@ -5,8 +5,9 @@
     "lock": 300
   },
   "bar": {
-    "position": "top",
-    "background": "none",
+    "overlay": true,
+    "position": "bottom",
+    "background": "opaque",
     "layout": {
       "left": [
         {
