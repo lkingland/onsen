@@ -89,5 +89,7 @@
       "Game Vibes"
     ]
   },
-  "plugins": []
+  "plugins": [
+    { "id": "onsen.beacon" }
+  ]
 }
