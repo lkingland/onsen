@@ -65,15 +65,34 @@ hl.config({ general = { gaps_out = 5 } })
 -- transparent, so holding Super can show it (bindings.lua) without moving
 -- the window. Borders show as soon as a second window arrives.
 function _G.onsen_lone_borders(visible)
+  -- A border_color with no focus prop replaces only the focused color.
+  -- The unfocused window keeps general.col.inactive_border, the grey frame.
+  -- One rule per focus state clears both. Holding Super disables these so
+  -- the real colors show.
+  local function clear(name, workspace)
+    for _, focus in ipairs({ true, false }) do
+      hl.window_rule({
+        name = name .. (focus and "-focused" or "-unfocused"),
+        enabled = not visible,
+        match = { float = false, workspace = workspace, focus = focus },
+        border_color = "rgba(00000000)",
+      })
+    end
+  end
+  clear("onsen-lone-border", "w[tv1]")
+  clear("onsen-lone-group-border", "w[tg1]")
+  -- The previous single rule of each name had no focus prop, so it left the
+  -- grey unfocused border in place. Keep the name disabled so a reload
+  -- retires it.
   hl.window_rule({
     name = "onsen-lone-border",
-    enabled = not visible,
+    enabled = false,
     match = { float = false, workspace = "w[tv1]" },
     border_color = "rgba(00000000)",
   })
   hl.window_rule({
     name = "onsen-lone-group-border",
-    enabled = not visible,
+    enabled = false,
     match = { float = false, workspace = "w[tg1]" },
     border_color = "rgba(00000000)",
   })
