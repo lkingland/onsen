@@ -3,6 +3,21 @@
 # omarchy:summary=Launch the Omarchy screensaver on every display.
 # omarchy:args=[force] [options]
 
+# Onsen: idle (no args) and `matrix` start Onsen Matrix on the LG TVs, and
+# the JetKVM stays out. Onsen Matrix opens its own borderless fullscreen
+# window per display, and the idle service tracks this process, so it needs
+# none of the stock screensaver's rules. Upstream's picker runs only QML
+# screensavers, so Onsen Matrix stays ahead of it here; `force` (the menu row,
+# branding, the workspace test) runs whatever the picker chose. `matrix`
+# starts even when idle's screensaver is off; nothing starts over the lock.
+if [[ ${1:-} != "force" ]] && command -v onsen-matrix >/dev/null; then
+  pgrep -x onsen-matrix >/dev/null && exit 0
+  if [[ ${1:-} != "matrix" ]] && { omarchy-toggle-enabled screensaver-off || [[ $(omarchy-shell lock isLocked 2>/dev/null) == "true" ]]; }; then
+    exit 1
+  fi
+  exec onsen-matrix --app-id org.omarchy.screensaver --outputs 'desc:LG Electronics'
+fi
+
 native=/usr/lib/omarchy-screensaver/omarchy-screensaver
 screensaver=$(omarchy-screensaver-current)
 
