@@ -8,6 +8,16 @@ diff-formatter = ":git"
 pager = "delta"
 default-command = "log"
 
+[revset-aliases]
+# An agent workspace's resting change: an empty, undescribed working copy on
+# top of trunk. Hamr keeps one per agent, so the default log would show a
+# dozen bare heads. Your own @ always stays visible.
+'idle_wcs()' = 'working_copies() & empty() & description(exact:"") ~ @'
+
+[revsets]
+# The stock default log, minus other workspaces' idle working copies.
+log = 'present(@) | ancestors(immutable_heads().. ~ idle_wcs(), 2) | present(trunk())'
+
 [aliases]
 ds = ["show", "--tool", "difft"]
 dd = ["diff", "--tool", "difft"]
