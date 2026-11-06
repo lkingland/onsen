@@ -1,33 +1,23 @@
 # Tool wrappers: Bitwarden, Jira, and Linode. Sourced by ~/.config/bash/rc.
 # No secret lives here; each token is read from Bitwarden when the command
-# runs. bw-unlock writes the session the other wrappers use.
+# runs, in a shell where bw-unlock has run.
 
+# bw-unlock [minutes]: unlock the vault for THIS shell only (Hamr#788-1).
+# The session lives in BW_SESSION, which the bw CLI reads itself; nothing is
+# written to disk. After the TTL (default 15 min) a background `bw lock`
+# invalidates the session everywhere. Honest limit: while agents share
+# uid 1000, they can read this shell's environment in /proc, so no session is
+# hidden from them; unlock only when you need it, and let the TTL run.
 bw-unlock() {
-  mkdir -p ~/.config/bw
-  command bw unlock --raw > ~/.config/bw/session
-  chmod 600 ~/.config/bw/session
-}
-
-# Bitwarden (session from the shared unlock file).
-# login and unlock have to work before that file exists. Reading a
-# missing file prints an error and would pass --session "" through.
-bw() {
-  local session=""
-  if [[ -r ${HOME}/.config/bw/session ]]; then
-    session=$(<"${HOME}/.config/bw/session")
-  fi
-  case "${1:-}" in
-    login|logout|config|help|--help|-h)
-      command bw "$@"
-      ;;
-    *)
-      if [[ -n $session ]]; then
-        command bw --session "$session" "$@"
-      else
-        command bw "$@"
-      fi
-      ;;
-  esac
+  local ttl=${1:-15}
+  [[ $ttl =~ ^[0-9]+$ ]] || { echo "usage: bw-unlock [minutes]" >&2; return 2; }
+  local s
+  s=$(command bw unlock --raw) || return
+  [[ -n $s ]] || { echo "bw-unlock: no session returned" >&2; return 1; }
+  export BW_SESSION=$s
+  ( sleep $((ttl * 60)); command bw lock >/dev/null 2>&1 ) &
+  disown
+  echo "vault unlocked in this shell for ${ttl} min"
 }
 
 # Jira CLI (token from Bitwarden)
