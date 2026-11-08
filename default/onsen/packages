@@ -132,6 +132,8 @@ claude-desktop
 spotify
 obs-studio
 thunderbird          # calendar and contacts against Radicale on cumulus
+google-chrome        # a second Chromium browser, installed through Omarchy's package menu 2026-10-26
+owe-lockfeed         # OWE's lock-screen live wallpaper; Omarchy migration 1789764927 installs it beside owe, but upstream's base list names only owe
 
 # --- Tools ---------------------------------------------------------------------------------------------
 dust
@@ -150,3 +152,4 @@ cups-pdf             # a Print to PDF printer
 
 # --- Built by hand from their own checkouts ----------------------------------
 local:onsen-matrix   # the screensaver: ~/src/kingland.io/onsen-matrix, makepkg -D pkg -si
+local:hugr           # the hugr web app in a desktop window: ~/Work/hugr/pkgbuild, pacman -U the built package
