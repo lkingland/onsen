@@ -33,3 +33,9 @@
 	name = Luke Kingland
 	email = luke@lukekingland.com
 	signingkey = 7DB461E762F282F9!  # S subkey of BD4AFF90A059D17A, on the YubiKey; '!' pins the subkey
+[credential "https://github.com"]
+	helper =
+	helper = !gh auth git-credential  # HTTPS git to GitHub through gh's login; by name, so a gh upgrade doesn't break it (gh auth setup-git writes a versioned path)
+[credential "https://gist.github.com"]
+	helper =
+	helper = !gh auth git-credential
