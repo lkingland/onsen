@@ -137,7 +137,7 @@ Keys, input, and gestures sit in the user override files stock provides, `config
 - **Keys.** HJKL focuses and Shift+HJKL moves the window. Togglesplit is Ctrl+J and the keybindings menu is Shift+Ctrl+K. Q is the previous workspace on the focused monitor and E the next, like upstream's Super + Tab, and W still closes. The workspace-layout cycle, including its floating mode, has no key: L is focus-right. Ctrl+K stays Herdr and Ctrl+L the lock. Compose is Right Alt and key repeat is 40/200.
 - **Trackpad.** Natural scroll, two-finger click, scroll factor 0.4, drag-lock in libinput's timeout mode, and tap-and-drag. A trackpad swipe keeps going past the end workspaces.
 - **Borders and gaps.** Outer gap is 0. One visible tiled window, and a workspace that is a single group, draws no border.
-- **Display.** The desk is a 42" 4K at scale 1.25, and GDK scale stays 2.
+- **Display.** The desk is a 42" 4K at scale 1.25, and GDK scale stays 2. `config/hypr/monitors.lua` alone sets every monitor (`omarchy_monitor_panel_settings = false`, upstream's switch): the LG TVs report the same make, model and serial, so the top bar's monitor panel can't tell them apart, and the connector in that file is the only stable handle. A panel change lasts until Hyprland reloads.
 - Files: `default/hypr/bindings/tiling.lua`, `default/hypr/bindings/utilities.lua`, `default/hypr/input.lua`, `default/hypr/looknfeel.lua`, `config/hypr/monitors.lua`.
 
 **The bar.** It sits on the bottom edge and overlays, so it never reserves a strip and showing or hiding it never moves tiled windows.
