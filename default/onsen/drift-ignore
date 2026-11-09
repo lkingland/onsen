@@ -60,3 +60,11 @@
 .config/systemd/user/gpg-agent-ssh.socket
 .config/systemd/user/sunshine.service
 .config/systemd/user/voxtype.service
+
+# herdr keeps its runtime beside config.toml: the server and client sockets,
+# its log, the plugin lock, and the release notes it last showed. Only
+# config.toml is the edition's.
+.config/herdr/*.sock
+.config/herdr/herdr-server.log
+.config/herdr/.plugins.lock
+.config/herdr/release-notes.json
