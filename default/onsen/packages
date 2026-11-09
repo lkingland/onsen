@@ -136,6 +136,7 @@ google-chrome        # a second Chromium browser, installed through Omarchy's pa
 owe-lockfeed         # OWE's lock-screen live wallpaper; Omarchy migration 1789764927 installs it beside owe, but upstream's base list names only owe
 
 # --- Tools ---------------------------------------------------------------------------------------------
+python-curl_cffi     # lets yt-dlp impersonate a browser, so YouTube rate-limits yt-transcript's caption downloads less
 dust
 duf
 tree
