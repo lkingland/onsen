@@ -52,7 +52,7 @@ jujutsu
 git-delta
 difftastic
 github-cli
-tea
+gitea-cli            # tea, the fleet's canonical path for Gitea pull requests (Hamr#361); the repo renamed it from tea, which it replaces and provides
 aur:hunk-bin
 
 # --- Languages and builds ------------------------------------------------------------
