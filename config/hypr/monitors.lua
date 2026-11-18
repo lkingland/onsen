@@ -24,11 +24,15 @@ local omarchy_monitor_scale = "1.25"
 local omarchy_monitor_mode = "3840x2160@120"
 -- All three TVs report the same make, model and serial (0x01010101), so a
 -- desc: match cannot tell them apart and the connector is the only stable
--- handle. HDMI-A-1 is the left desk, DP-3 the centre, DP-2 the right one
+-- handle. DP-3 is the left desk, HDMI-A-1 the centre, DP-2 the right one
 -- (the 48", added 2026-10-24). Positions are explicit so the row survives
 -- any enumeration or hotplug order; auto-left only placed it right by luck.
-hl.monitor({ output = "HDMI-A-1", mode = omarchy_monitor_mode, position = "0x0", scale = omarchy_monitor_scale })
-hl.monitor({ output = "DP-3", mode = omarchy_monitor_mode, position = "3072x0", scale = omarchy_monitor_scale })
+-- The centre desk is on the GPU's own HDMI port (cables swapped 2026-11-18)
+-- because only that port carries VRR: the DP-to-HDMI adapters (Synaptics
+-- converters) report no VRR range to amdgpu. VRR 2 is fullscreen only, so
+-- games get it and the desktop and video do not.
+hl.monitor({ output = "DP-3", mode = omarchy_monitor_mode, position = "0x0", scale = omarchy_monitor_scale })
+hl.monitor({ output = "HDMI-A-1", mode = omarchy_monitor_mode, position = "3072x0", scale = omarchy_monitor_scale, vrr = 2 })
 hl.monitor({ output = "DP-2", mode = omarchy_monitor_mode, position = "6144x0", scale = omarchy_monitor_scale })
 -- Any other output that appears lands to the left of the row.
 hl.monitor({ output = "", mode = omarchy_monitor_mode, position = "auto-left", scale = omarchy_monitor_scale })
