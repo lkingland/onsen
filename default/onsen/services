@@ -7,10 +7,9 @@
 # the system one. A "# reason" may follow on the same line.
 
 system pcscd.socket                            # the YubiKey: scdaemon reaches the card only through pcscd
-system tailscaled.service                      # the tailnet, which SSH in and Sunshine listen on
+system tailscaled.service                      # the tailnet, which SSH listens on
 user syncthing.service                         # the home folders to cumulus
 user podman.socket                             # rootless Podman's Docker-compatible API
-user app-dev.lizardbyte.app.Sunshine.service   # Sunshine (the unit its package ships); its ports open on the tailnet only (migration 1791864400)
 user omarchy-tailscale-receive.service         # Taildrop into ~/Downloads, as omarchy install service tailscale enables it
 user omarchy-bluetooth-reconnect.service       # pages trusted keyboards and trackpads (config/systemd/user); bluez never retries HID
 system ollama.service                          # the hamr-memory embedder, CPU-only (etc/systemd/system/ollama.service.d)
