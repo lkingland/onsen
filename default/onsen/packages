@@ -36,6 +36,8 @@ neovim               # was pulled in by omarchy-nvim
 -xournalpp
 -dua-cli
 -tensaku             # replaced by omasnap (migration 1788129995); the drift check runs before migrations, so a fresh ISO install needs it here
+-noto-fonts-cjk-vf    # upstream's variable CJK build (#19756); onsen-matrix loads the static NotoSansCJK-Regular.ttc by path (src/atlas.rs), so keep the static set below
+noto-fonts-cjk       # the static CJK fonts onsen-matrix needs; the -vf build "provides" this name, so pacman would let it go
 
 # --- Shell -----------------------------------------------------------------------
 atuin                # history; config/atuin, the database in ~/state
