@@ -133,6 +133,7 @@ spotify
 obs-studio
 thunderbird          # calendar and contacts against Radicale on cumulus
 google-chrome        # a second Chromium browser, installed through Omarchy's package menu 2026-10-26
+chromium             # kept as a plain fallback browser after upstream dropped it for Google Chrome (2026-11); operator's call 11-24
 owe-lockfeed         # OWE's lock-screen live wallpaper; Omarchy migration 1789764927 installs it beside owe, but upstream's base list names only owe
 
 # --- Tools ---------------------------------------------------------------------------------------------
