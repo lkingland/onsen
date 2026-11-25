@@ -28,6 +28,7 @@
 - The bar rests hidden on the bottom edge and never moves a window.
 - HJKL moves focus everywhere, and the trackpad is tuned.
 - Bluetooth keyboards and trackpads reconnect on their own.
+- The Hamr agent fleet comes back on its own after every login.
 - A JetKVM shows up as just another monitor.
 
 **A terminal that gets out of the way**
@@ -119,6 +120,7 @@ A machine being rebuilt first copies its `~/state` (and the other home folders) 
 - **Gaming: ntsync.** `etc/modules-load.d/onsen-ntsync.conf` loads the kernel's ntsync module at boot, so Proton can use `/dev/ntsync` for Windows' NT synchronization primitives. The device is world read-write; no udev rule.
 - **Ollama.** The hamr-memory embedder runs on the CPU: `etc/systemd/system/ollama.service.d/cpu-embedder.conf` hides the GPU from the unit, because on ROCm the loaded model holds the card at 100% and about 90 W while idle. `ollama.service` is a declared service.
 - **Bluetooth input.** Trusted, paired keyboards and trackpads are paged at login and for the rest of the session by `omarchy-bluetooth-reconnect`, a user unit in `config/systemd/user` enabled as a declared service, since bluez retries only audio profiles. Audio devices are left alone. The TP-Link UB500 dongle is kept out of USB autosuspend (`etc/modprobe.d/bluetooth.conf`), which otherwise dropped the Magic Trackpad's link every half minute. The trackpad's link is also kept out of sniff mode (`etc/udev/rules.d/70-onsen-bluetooth-link-policy.rules` runs `omarchy-bluetooth-link-policy` as the HID device appears), because on this dongle a link in sniff mode carries no input until the host wakes it, while bluez still reports it connected. Migration `1792891069` retires the hand-made autosuspend files and sets the policy on a trackpad already connected. Two earlier fixes for the same symptom were misdiagnoses and are gone: disabling enhanced retransmission (the HID channels never used it) and a udev rule forcing the controller connectable (the kernel pages for trusted devices in its accept list by itself, and the rule hung udev at boot).
+- **The Hamr fleet after a reboot.** `hamr.service`, a user unit in `config/systemd/user` enabled as a declared service, runs `hamr-spawn resurrect --all` once the graphical session is up, which autologin makes every boot. It runs through an interactive login shell, because the agents inherit the tmux server's environment and `.bashrc` sets `SSH_AUTH_SOCK` and mise's hook only for interactive shells. `KillMode=process` keeps a stop of the unit from ending the tmux server it started. Instances already alive are skipped, so a re-login does nothing.
 - **Agent and dictation.** `config/omarchy/defaults/agent` is claude and `defaults/dictation` is voxtype (stock ships superwhisper), the files Omarchy's setup writes, so a fresh install starts with both set.
 
 ### Keys
