@@ -1,0 +1,28 @@
+[Unit]
+Description=Hamr fleet: bring every agent's tmux pane back after login
+Documentation=file:///home/drekar/wiki/Present/I12E/Aurora.md
+# The agents need the session: Wayland, the gpg-agent SSH socket the YubiKey
+# answers on, and environment.d's variables. Autologin starts the session
+# right after the disk is unlocked, so this runs on every boot.
+After=graphical-session.target gpg-agent-ssh.socket
+Wants=gpg-agent-ssh.socket
+
+[Service]
+# Shipped from config/systemd/user by onsen update, which also enables it
+# (default/onsen/services). resurrect skips instances already alive, so a
+# re-login or a manual start is harmless.
+Type=oneshot
+RemainAfterExit=yes
+# resurrect starts the tmux server and leaves it running in this unit's
+# cgroup. KillMode=process keeps a stop of this unit from taking the whole
+# fleet down with it; shutdown still ends it.
+KillMode=process
+# An interactive login shell, the one a terminal gets: the agents inherit
+# the tmux server's environment, and .bashrc sets what they need
+# (SSH_AUTH_SOCK, mise's shell hook, JAVA_HOME) only for interactive shells.
+# It warns about job control without a TTY; that is harmless.
+ExecStart=/bin/bash -lic 'exec hamr-spawn resurrect --all'
+TimeoutStartSec=5min
+
+[Install]
+WantedBy=graphical-session.target
