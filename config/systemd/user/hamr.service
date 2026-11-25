@@ -1,10 +1,11 @@
 [Unit]
-Description=Hamr fleet: bring every agent's tmux pane back after login
+Description=Hamr fleet: bring every agent's tmux pane back after boot
 Documentation=file:///home/drekar/wiki/Present/I12E/Aurora.md
-# The agents need the session: Wayland, the gpg-agent SSH socket the YubiKey
-# answers on, and environment.d's variables. Autologin starts the session
-# right after the disk is unlocked, so this runs on every boot.
-After=graphical-session.target gpg-agent-ssh.socket
+# No display needed: the agents are TUIs in tmux, and the YubiKey answers on
+# the gpg-agent SSH socket, a plain user socket. Linger starts this user
+# manager at boot, so the fleet is up after the disk unlock with or without
+# a desktop session, ready for `tmux att -t hamr` locally or over SSH.
+After=gpg-agent-ssh.socket
 Wants=gpg-agent-ssh.socket
 
 [Service]
@@ -25,4 +26,4 @@ ExecStart=/bin/bash -lic 'exec hamr-spawn resurrect --all'
 TimeoutStartSec=5min
 
 [Install]
-WantedBy=graphical-session.target
+WantedBy=default.target
