@@ -4,6 +4,8 @@ set -euo pipefail
 
 source "$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)/base-test.sh"
 
+wake_cmd_file=$(mktemp)
+export WAKE_CMD_FILE=$wake_cmd_file
 run_node_test <<'JS'
 const idle = requireFromRoot('shell/plugins/services/idle/IdleModel.js')
 
@@ -18,6 +20,7 @@ assertEqual(idle.firstIdleTimeout(0, 0), 0, 'idle has no first-idle timeout when
 assertEqual(idle.delayAfterFirstIdle(300, 150), 150, 'idle delays lock until its own timeout')
 assertEqual(idle.delayAfterFirstIdle(150, 150), 0, 'idle fires an action immediately when it is the first timeout')
 assertEqual(idle.delayAfterFirstIdle(0, 150), 0, 'idle does not schedule a disabled action')
+require('fs').writeFileSync(process.env.WAKE_CMD_FILE, idle.cancelWakeCommand())
 JS
 
 test_tmp=$(mktemp -d)
@@ -133,3 +136,34 @@ no_bus_status=0
 env -u DBUS_SESSION_BUS_ADDRESS DBUS_SESSION_BUS_ADDRESS="" /usr/bin/python3 "$ROOT/shell/plugins/services/idle/screensaver.py" </dev/null >/dev/null 2>&1 || no_bus_status=$?
 (( no_bus_status == 78 )) || fail "screensaver helper exits 78 without a session bus" "got $no_bus_status"
 pass "screensaver helper exits 78 without a session bus"
+
+# Onsen (Hamr#902): a cancelled idle cycle must not wake the displays while
+# the session is locked. The lock owns them then (it lights on real input and
+# re-blanks itself), and a phantom wake lit the OLEDs behind the lock for 21
+# minutes. Run the exact command the service runs, against stubs.
+wake_cmd=$(cat "$wake_cmd_file")
+rm -f "$wake_cmd_file"
+stub_bin="$test_tmp/bin"
+mkdir -p "$stub_bin"
+cat >"$stub_bin/omarchy-shell" <<'SH'
+#!/bin/bash
+[[ $1 == lock && $2 == isLocked ]] && cat "$IDLE_TEST_LOCKED"
+SH
+cat >"$stub_bin/omarchy-system-wake" <<'SH'
+#!/bin/bash
+touch "$IDLE_TEST_WOKE"
+SH
+chmod +x "$stub_bin/omarchy-shell" "$stub_bin/omarchy-system-wake"
+export IDLE_TEST_LOCKED="$test_tmp/locked" IDLE_TEST_WOKE="$test_tmp/woke"
+
+echo true >"$IDLE_TEST_LOCKED"
+rm -f "$IDLE_TEST_WOKE"
+PATH="$stub_bin:$PATH" bash -c "$wake_cmd" || true
+[[ ! -e $IDLE_TEST_WOKE ]] || fail "idle cancel leaves the displays to the lock while locked"
+
+echo false >"$IDLE_TEST_LOCKED"
+rm -f "$IDLE_TEST_WOKE"
+PATH="$stub_bin:$PATH" bash -c "$wake_cmd"
+[[ -e $IDLE_TEST_WOKE ]] || fail "idle cancel wakes the displays when unlocked"
+
+pass "Idle cancel wakes the displays only when unlocked"

@@ -133,7 +133,7 @@ Item {
     lockTimer.stop()
     screensaverLaunchGraceTimer.stop()
 
-    if (root.idledThisCycle) runProcess(wakeProcess, "wake", "omarchy-system-wake")
+    if (root.idledThisCycle) runProcess(wakeProcess, "wake", IdleModel.cancelWakeCommand())
 
     root.idledThisCycle = false
     root.screensaverStartedThisCycle = false
