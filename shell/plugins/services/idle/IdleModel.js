@@ -24,10 +24,20 @@ function delayAfterFirstIdle(timeoutSeconds, firstIdleSeconds) {
   return delay > 0 ? delay : 0
 }
 
+// Onsen (Hamr#902): ending an idle cycle wakes the displays, but not while
+// the session is locked. The lock owns them then: Hyprland lights the panel on
+// real input, and the lock re-blanks after its own run-up. A cycle cancelled by
+// phantom activity under the lock otherwise lit the OLEDs behind it. Same guard
+// as the screensaver launch.
+function cancelWakeCommand() {
+  return "[[ $(omarchy-shell lock isLocked 2>/dev/null) == \"true\" ]] || omarchy-system-wake"
+}
+
 if (typeof module !== "undefined") {
   module.exports = {
     secondsFromConfig: secondsFromConfig,
     firstIdleTimeout: firstIdleTimeout,
-    delayAfterFirstIdle: delayAfterFirstIdle
+    delayAfterFirstIdle: delayAfterFirstIdle,
+    cancelWakeCommand: cancelWakeCommand
   }
 }
