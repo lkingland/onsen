@@ -131,6 +131,9 @@ brave-bin            # Brave, the default browser; migration 1791972924 runs oma
 signal-desktop
 slack-desktop
 claude-desktop
+openai-codex         # Codex CLI; was a mise tool here, and upstream's migration #19917 made it a package
+grok-cli             # the harness the Functions coders run on (hamr Agent=grok); a package since upstream #19917
+claude-code          # Claude Code, the harness most of the hamr fleet runs on; a package since upstream #19917
 spotify
 obs-studio
 thunderbird          # calendar and contacts against Radicale on cumulus
