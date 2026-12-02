@@ -1,0 +1,40 @@
+#!/bin/bash
+
+# omarchy:summary=Run a command with the desktop session's variables, from a shell started outside it
+# omarchy:args=[command [args...]]
+# omarchy:examples=omarchy-desktop-env hyprctl getoption general:gaps_out
+
+# Onsen (Hamr#940): hamr.service starts the agent fleet's tmux at boot, before
+# any login, so those shells carry no WAYLAND_DISPLAY or
+# HYPRLAND_INSTANCE_SIGNATURE, by design. This reads the variables from the
+# user manager, which the session imports at login (uwsm), and either runs the
+# command with them or prints them as export lines.
+
+vars=(WAYLAND_DISPLAY HYPRLAND_INSTANCE_SIGNATURE DISPLAY XDG_CURRENT_DESKTOP XDG_SESSION_TYPE)
+
+declare -A found=()
+while IFS= read -r line; do
+  name=${line%%=*}
+  for v in "${vars[@]}"; do
+    [[ $name == "$v" ]] && found[$v]=${line#*=}
+  done
+done < <(systemctl --user show-environment 2>/dev/null)
+
+runtime=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+wayland=${found[WAYLAND_DISPLAY]:-}
+if [[ -z $wayland ]] || [[ ! -S $runtime/$wayland && ! -S $wayland ]]; then
+  echo "no desktop session: nothing to talk to" >&2
+  exit 1
+fi
+
+if (($# == 0)); then
+  for v in "${vars[@]}"; do
+    [[ -n ${found[$v]:-} ]] && printf 'export %s=%q\n' "$v" "${found[$v]}"
+  done
+  exit 0
+fi
+
+for v in "${vars[@]}"; do
+  [[ -n ${found[$v]:-} ]] && export "$v=${found[$v]}"
+done
+exec "$@"
