@@ -274,6 +274,8 @@ omarchy system tiny on          # Reboot into Tiny (until: omarchy system tiny o
 
 **IMPORTANT:** Always run `omarchy-debug` with `--no-sudo --print` flags to avoid interactive sudo prompts that will hang the terminal.
 
+**A shell started outside the desktop session** (a boot-started tmux, an SSH login) has no `WAYLAND_DISPLAY` or `HYPRLAND_INSTANCE_SIGNATURE`, so `hyprctl`, `wl-copy`/`wl-paste` and the theme commands fail there. Run them through `omarchy-desktop-env <command>`, which takes the variables from the running session (`omarchy-desktop-env hyprctl getoption general:gaps_out`). With no session it exits non-zero and runs nothing.
+
 ## Troubleshooting
 
 ```bash
