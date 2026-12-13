@@ -89,3 +89,8 @@ o.bind_hold(
   "Put the focus marks away", onsen_focus_release,
   { non_consuming = true }
 )
+
+-- Onsen: resize from a trackpad. With no gaps and no border there is no seam
+-- to grab, and SUPER + right-drag needs a right button. SUPER + ALT + a
+-- left-drag (click and drag on the trackpad) resizes the window under it.
+o.bind("SUPER + ALT + mouse:272", "Resize window", hl.dsp.window.resize(), { mouse = true })
