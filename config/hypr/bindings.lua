@@ -91,6 +91,6 @@ o.bind_hold(
 )
 
 -- Onsen: resize from a trackpad. With no gaps and no border there is no seam
--- to grab, and SUPER + right-drag needs a right button. SUPER + ALT + a
+-- to grab, and SUPER + right-drag needs a right button. SUPER + CTRL + a
 -- left-drag (click and drag on the trackpad) resizes the window under it.
-o.bind("SUPER + ALT + mouse:272", "Resize window", hl.dsp.window.resize(), { mouse = true })
+o.bind("SUPER + CTRL + mouse:272", "Resize window", hl.dsp.window.resize(), { mouse = true })
