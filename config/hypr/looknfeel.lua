@@ -56,8 +56,10 @@
 
 -- A small outer gap. These desks are LG TVs, whose edges do not land
 -- exactly on the panel's, so a window flush with the edge can be clipped;
--- 5 keeps it clear. The inner gap stays stock.
-hl.config({ general = { gaps_out = 5 } })
+-- 5 keeps it clear. A small inner gap (3, so a 6 px seam) gives
+-- resize_on_border something to grab between tiled windows; there is still
+-- no border and no rounding, so the seam is only black (2026-12-13).
+hl.config({ general = { gaps_out = 5, gaps_in = 3, border_size = 0 }, decoration = { rounding = 0 } })
 
 -- A lone tiled window, or a workspace that is one group, shows no border:
 -- on a 48" screen a frame around the only window is a garish outline with
