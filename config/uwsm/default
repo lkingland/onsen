@@ -8,3 +8,7 @@ case ":$PATH:" in
   *":$HOME/go/bin:"*) ;;
   *) export PATH="$HOME/.local/bin:$HOME/go/bin:$PATH" ;;
 esac
+
+# Closing Steam's window quits Steam instead of hiding it in the tray, so it
+# does not sit in memory for weeks sending friend notifications.
+export STEAM_FRAME_FORCE_CLOSE=1
