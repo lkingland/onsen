@@ -1,0 +1,15 @@
+[Unit]
+Description=llama.cpp router serving the Qwen4 presets on loopback (Hamr#1076-1)
+Documentation=file://%h/.config/llama/qwen4.ini
+
+[Service]
+# Loopback only (the tailnet-only rule). One model at a time; an idle model
+# sleeps after 30 idle min, so ComfyUI (hamr-img) can have the VRAM; a reload
+# takes ~20 s. hamr-detect fits beside a loaded IQ4_XS model (measured 12-18).
+# The CPU/GPU split is here, not in the ini: presets cannot carry placement.
+ExecStart=/usr/bin/llama-server --models-preset %h/.config/llama/qwen4.ini --models-max 1 --parallel 1 --sleep-idle-seconds 1800 -ngl 999 --n-cpu-moe 14 --host 127.0.0.1 --port 9931
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=default.target
