@@ -157,6 +157,8 @@ pandoc-cli
 codespell
 cups-pdf             # a Print to PDF printer
 ipp-usb              # driverless USB printing (IPP-over-USB), for the Canon TS203; udev starts it on plug
+llama-cpp            # local LLM router for @aurora (llama-router.service), Hamr#1076-1
+ggml-hip             # llama.cpp's ROCm backend for the 7900 XT
 
 # --- The base system, which upstream's lists no longer name ---------------------
 # omarchy#20292 moved these out of install/*.packages (the installer owns them),
