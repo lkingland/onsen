@@ -152,6 +152,8 @@ Keys, input, and gestures sit in the user override files stock provides, `config
 
 **JetKVM.** The KVM's screen on the second DisplayPort output is a 1080p monitor at scale 1, placed to the left like any later output and matched by description (`config/hypr/monitors.lua`). Its absolute pointer is narrowed to that screen's share of the layout by a libinput calibration matrix (`etc/udev/rules.d/71-onsen-jetkvm-pointer.rules`), since Hyprland binds only tablets and touchscreens to an output. On its keyboard left Alt is Super (`config/hypr/input.lua`), because a Mac client keeps Command for itself.
 
+**reSpeaker XVF3800.** The 4-mic array at the desk is the agents' audio channel. The logged-in desktop user can reach its USB control interface without sudo (`etc/udev/rules.d/62-onsen-respeaker-xvf3800.rules`, uaccess). That grant also covers the device's settings writes and firmware update. Migration `1798034584` retires the hand-made copy installed on 2026-12-23. The record is in the wiki, Present/I12E/ReSpeaker-XVF3800.
+
 **Look.** A 5 px outer gap (`config/hypr/looknfeel.lua`), because the LG TVs' edges do not land exactly on the panel's and a flush window loses its border there. A lone window keeps its border, since on two desks the active border is what says which monitor has focus. The inner gap is stock.
 
 ### Branding
