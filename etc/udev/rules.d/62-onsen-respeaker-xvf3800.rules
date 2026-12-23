@@ -1,0 +1,8 @@
+# Onsen edition: the Seeed reSpeaker XVF3800 4-Mic Array (2886:001a), the
+# agents' audio channel at aurora's desk. Let the logged-in desktop user reach
+# its USB device node, so the vendor control interface (direction of arrival,
+# speech flag, DSP settings; xvf_host) works without sudo.
+# The same node also carries the settings writes and the firmware-update
+# interface, so this user can change and reflash the device.
+# Sorted before 73-seat-late.rules so uaccess grants the active session's ACL.
+SUBSYSTEM=="usb", ENV{DEVTYPE}=="usb_device", ATTR{idVendor}=="2886", ATTR{idProduct}=="001a", TAG+="uaccess"
