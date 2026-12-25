@@ -1,0 +1,8 @@
+# The android feature's packages, added to default/onsen/packages (and in its
+# format) on a host that switches the feature on.
+
+# --- Android (hamr-android) -------------------------------------------------------------
+aur:android-sdk
+aur:android-sdk-cmdline-tools-latest
+android-tools
+jadx

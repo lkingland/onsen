@@ -58,12 +58,6 @@ github-cli
 # --- Languages and builds ------------------------------------------------------------
 go                   # Hamr, the curator, smartsocket
 
-# --- Android (hamr-android) -------------------------------------------------------------
-aur:android-sdk
-aur:android-sdk-cmdline-tools-latest
-android-tools
-jadx
-
 # --- Network and infrastructure ------------------------------------------------------------
 tailscale
 syncthing
