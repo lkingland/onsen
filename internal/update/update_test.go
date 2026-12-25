@@ -37,6 +37,9 @@ type machine struct {
 	behind     int               // new upstream commits
 	conflict   bool              // the rebase conflicts
 	rebased    func()            // what the rebase does to the checkout
+	// quattro@upstream's commit; the fetch moves it to upstreamFetched.
+	upstreamAt, upstreamFetched string
+	overrideLog                 map[string]string // git log of the fetch under a path
 	failQqe    bool              // pacman -Qqe crashes
 	starter    []string          // pacman -Qlq omarchy-nvim
 	pkgsHead   string            // the PKGBUILDs' HEAD; the pull moves it to pkgsPulled
@@ -205,6 +208,19 @@ func (m *machine) handle(c run.Cmd) (string, error) {
 			return "zzz ours\n", nil
 		}
 		return "", nil
+	case line == "jj -R "+m.cfg.Fork+" git fetch --remote upstream":
+		if m.upstreamFetched != "" {
+			m.upstreamAt = m.upstreamFetched
+		}
+		return "", nil
+	case strings.Contains(line, "--ignore-working-copy log -r quattro@upstream -n 1") && strings.HasSuffix(line, " commit_id"):
+		if m.upstreamAt == "" {
+			return "", errors.New("Error: Revision `quattro@upstream` doesn't exist")
+		}
+		return m.upstreamAt, nil
+	case strings.HasPrefix(line, "git -C "+m.cfg.Fork+" log --no-color --reverse -p "):
+		_, path, _ := strings.Cut(line, " -- ")
+		return m.overrideLog[path], nil
 	case strings.Contains(line, "log -r ::quattro@upstream ~ ::master"):
 		return strings.Repeat("x\n", m.behind), nil
 	case strings.Contains(line, " rebase -b master -d quattro@upstream"):
@@ -1470,6 +1486,78 @@ func TestLayersReadAgainAfterTheRebase(t *testing.T) {
 	}
 	if m.f.Index("systemctl --user enable --now dev.service") < 0 {
 		t.Errorf("dev.service not enabled: %q", m.f.Matching("systemctl"))
+	}
+}
+
+// A file a layer carries in place of the base's never conflicts in a
+// rebase, so upstream's changes to it are shown after a fetch that brings
+// them, as for the Neovim copy.
+func TestUpstreamChangesUnderAnOverrideShown(t *testing.T) {
+	m := newMachine(t)
+	write(t, filepath.Join(m.cfg.Fork, "config/hypr/monitors.lua"), "upstream's\n")
+	tree := filepath.Join(m.cfg.Fork, "onsen/hosts/box/tree")
+	write(t, filepath.Join(tree, "config/hypr/monitors.lua"), "box's\n")
+	write(t, filepath.Join(tree, "config/box.conf"), "box's own\n")
+	m.upstreamAt, m.upstreamFetched = "old", "new"
+	write(t, filepath.Join(tree, "config/box-added.conf"), "box's\n")
+	m.overrideLog = map[string]string{
+		"config/hypr/monitors.lua": "commit new\n\n    Monitors: a new default\n\n+-- scale 2\n",
+		// Upstream added a file where only the layer had one: news too.
+		"config/box-added.conf": "commit new\n\n    Add a box config\n\n+upstream's\n",
+	}
+	u, err := m.update(false)
+	if err != nil {
+		t.Fatalf("%v\n%s%s", err, out(u), errs(u))
+	}
+	o := out(u)
+	if !strings.Contains(o, "Upstream changed config/hypr/monitors.lua") || !strings.Contains(o, "+-- scale 2") {
+		t.Errorf("the change under the override was not shown:\n%s", o)
+	}
+	if !strings.Contains(o, "Upstream changed config/box-added.conf") {
+		t.Errorf("upstream's new file under a layer's was not shown:\n%s", o)
+	}
+	if strings.Contains(o, "config/box.conf") {
+		t.Errorf("a path upstream did not change was reported:\n%s", o)
+	}
+
+	// The report comes before anything can stop the run: a conflict
+	// still shows it.
+	m = newMachine(t)
+	write(t, filepath.Join(m.cfg.Fork, "onsen/hosts/box/tree/config/hypr/monitors.lua"), "box's\n")
+	m.upstreamAt, m.upstreamFetched = "old", "new"
+	m.overrideLog = map[string]string{"config/hypr/monitors.lua": "+-- scale 2\n"}
+	m.conflict = true
+	if u, err = m.update(false); err == nil {
+		t.Fatal("the conflict did not stop the run")
+	}
+	if !strings.Contains(out(u), "+-- scale 2") {
+		t.Errorf("a conflict hid the report:\n%s", out(u))
+	}
+	logs := m.f.Matching("git -C " + m.cfg.Fork + " log")
+	if len(logs) == 0 || !strings.Contains(logs[0], " old..new -- ") {
+		t.Errorf("logs %q", logs)
+	}
+
+	// No layer carries a file: nothing is looked at.
+	m = newMachine(t)
+	m.upstreamAt, m.upstreamFetched = "old", "new"
+	if _, err := m.update(false); err != nil {
+		t.Fatal(err)
+	}
+	if got := m.f.Matching("git -C " + m.cfg.Fork + " log"); len(got) != 0 {
+		t.Errorf("logs with nothing overridden: %q", got)
+	}
+
+	// A fetch that brought nothing shows nothing.
+	m = newMachine(t)
+	write(t, filepath.Join(m.cfg.Fork, "onsen/hosts/box/tree/config/hypr/monitors.lua"), "box's\n")
+	m.upstreamAt = "same"
+	m.overrideLog = map[string]string{"config/hypr/monitors.lua": "+-- scale 2\n"}
+	if u, err = m.update(false); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out(u), "scale 2") || len(m.f.Matching("git -C "+m.cfg.Fork+" log")) != 0 {
+		t.Errorf("an unmoved upstream was reported:\n%s", out(u))
 	}
 }
 

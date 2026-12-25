@@ -15,7 +15,9 @@
 //     changed onsen's own source, onsen installs itself again and finishes
 //     the run as the new build. Pull upstream's PKGBUILDs, and show what
 //     changed under the paths this edition carries its own copy of
-//     (Watched: the Neovim overlay), since nothing merges those.
+//     (Watched: the Neovim overlay), since nothing merges those. For the
+//     same reason, show upstream's changes under every path a layer of this
+//     machine carries in place of the base's.
 //  3. Build omarchy-dev and omarchy-settings-dev from the fork with
 //     upstream's PKGBUILDs, sign them with the YubiKey, and publish them to
 //     the local [onsen] repository. Skipped when neither the fork's tree nor
@@ -539,8 +541,18 @@ func (u *Updater) report(dirty []string, onBookmark bool) error {
 // rebase is step 2. It returns the bookmark's commit.
 func (u *Updater) rebase(ctx context.Context) (string, error) {
 	f := u.fork()
+	upstreamWas := f.UpstreamCommit(ctx)
 	u.say("Fetching %s.", u.Remote)
 	if err := f.Fetch(ctx); err != nil {
+		return "", err
+	}
+	// Straight after the fetch, before anything can stop the run: the next
+	// run sees no movement, so a report held back would be lost.
+	upstreamNow := f.UpstreamCommit(ctx)
+	if upstreamWas != "" && upstreamNow == "" {
+		u.say("Could not read %s after the fetch, so upstream's changes under this machine's layers are not shown.", u.Upstream)
+	}
+	if err := u.overriddenChanges(ctx, upstreamWas, upstreamNow); err != nil {
 		return "", err
 	}
 	conflicts, err := f.Conflicts(ctx)
@@ -611,6 +623,36 @@ func (u *Updater) upstreamChanges(ctx context.Context, before string) {
 		u.say("Upstream changed %s since the last run. This edition carries its own copy; copy over what is worth it.", path)
 		fmt.Fprintln(u.Out, strings.TrimRight(out, "\n"))
 	}
+}
+
+// overriddenChanges prints each upstream commit between before and after
+// that touches a path a layer of this machine carries, patch included. A
+// file a layer replaces never conflicts in a rebase, so nothing else shows
+// upstream's change to it; it is the glance at upstream's ideas that
+// Watched is for the Neovim copy. Every path a layer's tree/ holds is
+// looked at, not only those the base has today: upstream adding a file
+// where a layer has one is news too.
+func (u *Updater) overriddenChanges(ctx context.Context, before, after string) error {
+	if before == "" || after == "" || before == after {
+		return nil
+	}
+	paths, err := u.layers.Tree()
+	if err != nil {
+		return err
+	}
+	for _, path := range paths {
+		out, err := u.Run.Output(ctx, run.Cmd{Name: "git", Args: []string{"-C", u.Fork, "log", "--no-color", "--reverse", "-p", before + ".." + after, "--", path}, Quiet: true})
+		if err != nil {
+			u.say("Could not read upstream's changes to %s: %v", path, err)
+			continue
+		}
+		if strings.TrimSpace(out) == "" {
+			continue
+		}
+		u.say("Upstream changed %s since the last run. A layer of this machine carries its own copy (onsen compose lists them); copy over what is worth it.", path)
+		fmt.Fprintln(u.Out, strings.TrimRight(out, "\n"))
+	}
+	return nil
 }
 
 // channelStep is step 4.

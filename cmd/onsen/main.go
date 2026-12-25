@@ -309,9 +309,10 @@ commits, upstream Omarchy Quattro, and every package.
      by hand or a package was installed that the edition does not declare.
   2. Rebase the fork onto upstream Quattro; a conflict stops the run.
      If that changed onsen itself, install onsen again and carry on as the
-     new build. Pull upstream's PKGBUILDs and show what changed under
-     pkgbuilds/omarchy-nvim, the Neovim config this edition carries a
-     copy of.
+     new build. Show upstream's changes to every file a layer of this
+     machine carries in place of the base's. Pull upstream's PKGBUILDs and
+     show what changed under pkgbuilds/omarchy-nvim, the Neovim config
+     this edition carries a copy of.
   3. Build, sign, and publish the edition's packages to [onsen].
   4. Point pacman at [onsen] first; remove what the edition takes away.
   5. Run omarchy update unattended, then install the declared packages,

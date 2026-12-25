@@ -109,6 +109,18 @@ func (f Fork) Commit(ctx context.Context) (string, error) {
 	return id, nil
 }
 
+// UpstreamCommit is the upstream revision's commit id, or "" when there is
+// none yet or it cannot be read.
+func (f Fork) UpstreamCommit(ctx context.Context) string {
+	c := f.jjStill("log", "-r", f.Upstream, "-n", "1", "--no-graph", "-T", "commit_id")
+	c.Quiet = true
+	out, err := f.Run.Output(ctx, c)
+	if err != nil {
+		return ""
+	}
+	return strings.TrimSpace(out)
+}
+
 // Resolve is the commit id of rev, which must name exactly one commit.
 func (f Fork) Resolve(ctx context.Context, rev string) (string, error) {
 	out, err := f.Run.Output(ctx, f.jjStill("log", "-r", "exactly("+rev+", 1)", "--no-graph", "-T", "commit_id"))
