@@ -20,10 +20,26 @@ type Channel struct {
 	Repo       string // the repository name: onsen
 	Conf       string // /etc/pacman.conf
 	Mirrorlist string // /etc/pacman.d/mirrorlist
-	// EdgeConf and EdgeMirrorlist are the fork's edge templates
-	// (default/pacman/pacman-edge.conf and mirrorlist-edge).
+	// EdgeConf and EdgeMirrorlist are the fork's edge templates for this
+	// machine's platform (pacman-edge.conf and mirrorlist-edge in Templates).
 	EdgeConf, EdgeMirrorlist string
 	Say                      func(string)
+}
+
+// Templates is the directory, in the fork's tree, of platform's pacman
+// templates, chosen as upstream's omarchy_pacman_templates does
+// (install/helpers/pacman.sh): the platforms on Arch Linux ARM and Omarchy's
+// aarch64 repository alone share one. An unknown platform is an error.
+func Templates(platform string) (string, error) {
+	switch platform {
+	case "x86":
+		return "default/pacman", nil
+	case "aarch64", "aarch64-apple":
+		return "default/pacman/" + platform, nil
+	case "aarch64-qualcomm", "aarch64-n1x", "aarch64-gb10":
+		return "default/pacman/aarch64", nil
+	}
+	return "", fmt.Errorf("no pacman templates are known for platform %q", platform)
 }
 
 var section = regexp.MustCompile(`^[[:space:]]*\[([^]]+)\]`)
@@ -116,18 +132,11 @@ func (c Channel) Listed() (bool, error) {
 // Switch writes the fork's edge pacman.conf and mirrorlist, once per
 // machine: only when pacman.conf does not list [Repo] yet. The old files
 // are kept as .bak, once: a later switch (after something dropped [Repo])
-// keeps the first, pre-Onsen copy. The channel is built for x86 only.
+// keeps the first, pre-Onsen copy.
 func (c Channel) Switch(ctx context.Context) error {
 	listed, err := c.Listed()
 	if err != nil || listed {
 		return err
-	}
-	platform, err := c.Run.Output(ctx, run.C("omarchy-hw-platform"))
-	if err != nil {
-		return err
-	}
-	if strings.TrimSpace(platform) != "x86" {
-		return fmt.Errorf("the Onsen channel is built for x86 only (this is %s)", strings.TrimSpace(platform))
 	}
 	c.Say("Switching pacman to the Onsen channel (the fork's edge template).")
 	var cmds []run.Cmd

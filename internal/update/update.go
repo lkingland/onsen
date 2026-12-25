@@ -244,13 +244,19 @@ func (u *Updater) fork() fork.Fork {
 	return fork.Fork{Run: u.Run, Dir: u.Fork, Bookmark: u.Bookmark, Remote: u.Remote, Upstream: u.Upstream}
 }
 
-func (u *Updater) channel() channel.Channel {
+// channel is pacman's configuration here, with the fork's edge templates for
+// this machine's platform.
+func (u *Updater) channel() (channel.Channel, error) {
+	dir, err := channel.Templates(u.layers.Platform)
+	if err != nil {
+		return channel.Channel{}, err
+	}
 	return channel.Channel{
 		Run: u.Run, Repo: u.RepoName, Conf: u.PacmanConf, Mirrorlist: u.Mirrorlist,
-		EdgeConf:       u.layers.Path("default/pacman/pacman-edge.conf"),
-		EdgeMirrorlist: u.layers.Path("default/pacman/mirrorlist-edge"),
+		EdgeConf:       u.layers.Path(filepath.Join(dir, "pacman-edge.conf")),
+		EdgeMirrorlist: u.layers.Path(filepath.Join(dir, "mirrorlist-edge")),
 		Say:            func(s string) { u.say("%s", s) },
-	}
+	}, nil
 }
 
 func (u *Updater) build() build.Build {
@@ -675,7 +681,10 @@ func (u *Updater) channelStep(ctx context.Context) error {
 			}
 		}
 	}
-	ch := u.channel()
+	ch, err := u.channel()
+	if err != nil {
+		return err
+	}
 	if err := ch.TrustKey(ctx, u.Key); err != nil {
 		return err
 	}
@@ -719,7 +728,10 @@ func (u *Updater) channelStep(ctx context.Context) error {
 // wouldChange reports whether channelStep would write root state (Hamr#768).
 // Read-only aside from the sudo pacman-key --list-keys probe inside KeyTrusted.
 func (u *Updater) wouldChange(ctx context.Context) (bool, error) {
-	ch := u.channel()
+	ch, err := u.channel()
+	if err != nil {
+		return false, err
+	}
 	trusted, err := ch.KeyTrusted(ctx, u.Key)
 	if err != nil {
 		return false, err
@@ -875,7 +887,11 @@ func sameEntry(src, live string) (bool, error) {
 // confirmOurs is the rest of step 5's package work: [onsen] first again,
 // and our packages at the version just published.
 func (u *Updater) confirmOurs(ctx context.Context, version string) error {
-	changed, err := u.channel().KeepFirst(ctx)
+	ch, err := u.channel()
+	if err != nil {
+		return err
+	}
+	changed, err := ch.KeepFirst(ctx)
 	if err != nil {
 		return err
 	}

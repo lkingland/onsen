@@ -1,0 +1,64 @@
+package update
+
+import (
+	"context"
+	"path/filepath"
+	"reflect"
+	"strings"
+	"testing"
+)
+
+// The channel step installs the edge pair of the machine's own platform,
+// from the directory upstream keeps it in.
+func TestTheChannelStepInstallsThePlatformsTemplates(t *testing.T) {
+	for platform, dir := range map[string]string{
+		"x86":              "default/pacman",
+		"aarch64":          "default/pacman/aarch64",
+		"aarch64-apple":    "default/pacman/aarch64-apple",
+		"aarch64-qualcomm": "default/pacman/aarch64",
+	} {
+		t.Run(platform, func(t *testing.T) {
+			m := newMachine(t)
+			m.platform = platform
+			for _, d := range []string{"default/pacman", "default/pacman/aarch64", "default/pacman/aarch64-apple"} {
+				write(t, filepath.Join(m.cfg.Fork, d, "pacman-edge.conf"), "# "+d+"\n"+stockConf)
+				write(t, filepath.Join(m.cfg.Fork, d, "mirrorlist-edge"), "Server = "+d+"\n")
+			}
+			write(t, m.cfg.PacmanConf, "[options]\n\n[core]\nInclude = x\n")
+			if err := m.updater().channelStep(context.Background()); err != nil {
+				t.Fatal(err)
+			}
+			want := []string{
+				"sudo install -m 0644 " + filepath.Join(m.cfg.Fork, dir, "pacman-edge.conf") + " " + m.cfg.PacmanConf,
+				"sudo install -m 0644 " + filepath.Join(m.cfg.Fork, dir, "mirrorlist-edge") + " " + m.cfg.Mirrorlist,
+			}
+			var got []string
+			for _, line := range m.f.Matching("sudo install -m 0644 ") {
+				if strings.Contains(line, m.cfg.Fork) {
+					got = append(got, line)
+				}
+			}
+			if !reflect.DeepEqual(got, want) {
+				t.Errorf("installed %q\nwant %q", got, want)
+			}
+		})
+	}
+}
+
+// A platform onsen has no templates and lists for stops the run at its
+// first step, before anything changes.
+func TestAnUnknownPlatformChangesNothing(t *testing.T) {
+	m := newMachine(t)
+	m.platform = "riscv64"
+	write(t, m.cfg.PacmanConf, "[options]\n\n[core]\nInclude = x\n")
+	_, err := m.update(false)
+	if err == nil || !strings.Contains(err.Error(), `"riscv64"`) {
+		t.Fatalf("err %v, want the platform named", err)
+	}
+	if got := m.f.Matching("sudo install"); got != nil {
+		t.Errorf("installed %q", got)
+	}
+	if _, err := m.updater().channel(); err == nil || !strings.Contains(err.Error(), `"riscv64"`) {
+		t.Errorf("channel: err %v, want the platform named", err)
+	}
+}

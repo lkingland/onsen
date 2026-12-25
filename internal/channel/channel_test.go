@@ -185,7 +185,7 @@ func TestKeepFirst(t *testing.T) {
 }
 
 func TestSwitchOncePerMachine(t *testing.T) {
-	f := fakeRoot(t, func(c run.Cmd) (string, error) { return "x86\n", nil })
+	f := fakeRoot(t, nil)
 	c, _ := newChannel(t, "[options]\n[core]\n", f)
 	if err := c.Switch(context.Background()); err != nil {
 		t.Fatal(err)
@@ -213,17 +213,6 @@ func TestSwitchOncePerMachine(t *testing.T) {
 	}
 	if read(t, c.Conf) != edge || read(t, c.Conf+".bak") != "[options]\n[core]\n" {
 		t.Error("the pre-Onsen backup was overwritten")
-	}
-}
-
-func TestSwitchRefusesOtherPlatforms(t *testing.T) {
-	f := fakeRoot(t, func(c run.Cmd) (string, error) { return "aarch64-apple\n", nil })
-	c, _ := newChannel(t, "[options]\n[core]\n", f)
-	if err := c.Switch(context.Background()); err == nil {
-		t.Fatal("switched on aarch64")
-	}
-	if read(t, c.Conf) != "[options]\n[core]\n" {
-		t.Error("pacman.conf changed")
 	}
 }
 

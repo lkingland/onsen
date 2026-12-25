@@ -29,6 +29,7 @@ type machine struct {
 	cfg Config
 	f   *run.Fake
 
+	platform   string            // omarchy-hw-platform's answer; "" is x86
 	pkgs       map[string]bool   // installed package -> explicit
 	versions   map[string]string // installed version of ours
 	enabled    map[string]bool   // enabled units ("user x" / "system x")
@@ -175,6 +176,9 @@ func (m *machine) handle(c run.Cmd) (string, error) {
 	a := c.Args
 	switch {
 	case line == "omarchy-hw-platform":
+		if m.platform != "" {
+			return m.platform + "\n", nil
+		}
 		return "x86\n", nil
 	// The fork.
 	case line == "git -C "+m.cfg.Fork+" status --porcelain":
@@ -1387,7 +1391,11 @@ func TestHostLayerReachesEveryReader(t *testing.T) {
 	// The pacman template.
 	write(t, m.cfg.PacmanConf, "[options]\n\n[core]\nInclude = x\n")
 	u = m.updater()
-	if err := u.channel().Switch(context.Background()); err != nil {
+	ch, err := u.channel()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := ch.Switch(context.Background()); err != nil {
 		t.Fatal(err)
 	}
 	want := "sudo install -m 0644 " + filepath.Join(layer, "tree/default/pacman/pacman-edge.conf") + " " + m.cfg.PacmanConf
