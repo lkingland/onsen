@@ -71,6 +71,7 @@ The other verbs:
 - `onsen update --check` runs only the drift check below and reports the fork's state, changing nothing.
 - `onsen diff` shows, as diffs, every shipped file whose live copy differs from the edition's, the files on `default/onsen/drift-ignore` included, and names the local files below an ignored path. That is the drift the check does not stop on, which an app rewrote and a rebuild would lose, so a change worth keeping can be carried into the fork by hand (`--ignored` for those alone, `--names` without the diffs).
 - `onsen identity` shows the machine's identity files beside their copies.
+- `onsen compose` shows what this machine's layers make of the fork (below).
 
 **What stops a run before it changes anything.** `onsen update` stops first if any config in `~/.config`, `~/.gnupg`, or `~/.ssh` that the edition ships:
 - has been edited by hand (an edit that matches the checkout's copy is a change committed and not yet shipped, so committing drift clears it);
@@ -97,6 +98,22 @@ It also stops if a package is explicitly installed that neither Quattro's instal
 - Only one update runs at a time.
 - sudo is asked for once, up front, and kept fresh for the whole run, so a prompt never lands mid-step and times out; once the wheel rule is in, it never asks.
 - It never runs `omarchy-reinstall-configs`, because `/etc/skel` also marks every migration done.
+
+### Layers: one fork, a machine each
+
+Every machine is composed from the same tree in layers, applied in order: the base (the tree as it is), its platform, the features its host switches on, and the host's own layer. They live under `onsen/`, which upstream never touches, so a rebase never conflicts there:
+
+```
+onsen/platforms/<platform>/{packages,services,drift-ignore,tree/}
+onsen/features/<name>/{about,packages,services,drift-ignore,tree/}
+onsen/hosts/<name>/{host,packages,services,drift-ignore,tree/}
+```
+
+- **The host** is `/etc/hostname`, matched against `onsen/hosts/` (`--host` names another, on `update`, `diff` and `compose`). The platform is `omarchy-hw-platform`'s answer.
+- **The host file** (`onsen/hosts/<name>/host`) is in the format of `default/onsen/services`: `#` comments, a `lead` line for the machine that rebases, and a `feature <name>` line for each feature, in the order they apply. A feature's `about` is one line saying what it is.
+- **Lists add up.** Each layer's `packages`, `services` and `drift-ignore` add to the base's in `default/onsen/`, and a list named `<list>.<platform>` (`packages.aarch64`) is read only on that platform. For packages a later layer wins: `-name` takes away what an earlier layer declared, and a declaration brings back what an earlier one took away.
+- **Files replace whole.** A layer's `tree/` mirrors the repo root; a file there replaces the same path from an earlier layer, whole. The packages are built from this composition, and it carries no layer directories, so no machine's package holds another's details. Since a replaced file never conflicts in a rebase, `onsen update` shows upstream's changes to it after each fetch.
+- **`onsen compose`** prints the composition: the layers, the declared packages, removals, services and drift-ignore lines, and every path a layer replaces. `--out <dir>` writes the composed tree instead, `--commit <rev>` reads everything from that commit rather than the working copy, and `--platform` looks at another platform's from here.
 
 ### Bringing a machine onto the edition
 

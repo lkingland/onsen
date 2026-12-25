@@ -1,0 +1,14 @@
+# aurora, the desk machine. The lead: the one machine that rebases the
+# fork onto upstream; every other host follows what it publishes.
+lead
+
+# Features, in the order they apply.
+feature apps
+feature inference
+feature dev
+feature android
+feature hamr
+feature gaming
+feature dictation
+feature printing
+feature ssh-in

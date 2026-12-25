@@ -1,0 +1,1 @@
+A local model server on port 11434, reachable on the tailnet only, with a backend per platform.
