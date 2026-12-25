@@ -1,0 +1,6 @@
+# The printing feature's packages, added to default/onsen/packages (and in its
+# format) on a host that switches the feature on.
+
+# --- Tools ---------------------------------------------------------------------------------------------
+cups-pdf             # a Print to PDF printer
+ipp-usb              # driverless USB printing (IPP-over-USB), for the Canon TS203; udev starts it on plug
