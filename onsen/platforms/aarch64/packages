@@ -1,0 +1,6 @@
+# The aarch64 platform's packages (a generic ARM machine), added to
+# default/onsen/packages (and in its format) on that platform.
+#
+# None yet. What such a machine's installer adds outside Quattro's lists
+# belongs here, once `onsen update --check` on the first one names it. A Mac
+# reads platforms/aarch64-apple instead.

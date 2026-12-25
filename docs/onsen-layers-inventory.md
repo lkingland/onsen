@@ -77,9 +77,9 @@ Hamr#1233-11, and need:
 - `ollama.service` is `inference`'s x86 list (`services.x86`), so the feature's shared lists stay empty until phase 8
   chooses nimbus's engine. Its CPU-only drop-in is `hamr`'s embedder.
 
-**Phase 3 will need:** `default/pacman/pacman-edge.conf` carries the `[onsen]` repository, but that file is the
-x86 template. `default/pacman/aarch64*/pacman-edge.conf` lack the lines today, and every host builds its own two
-packages.
+**Done in phase 3 (Hamr#1233-3):** every host builds its own two packages, and `default/pacman/pacman-edge.conf`,
+which carries the `[onsen]` repository, is the x86 template. `default/pacman/aarch64/pacman-edge.conf` and
+`default/pacman/aarch64-apple/pacman-edge.conf` now carry it too, edited in place in the base.
 
 ## Questions
 
@@ -267,7 +267,7 @@ Carry: (1) the edit is for every workstation and stays in base; (2) a file of th
 | `config/omarchy/shell.json` | base | 1 | The bar at the bottom, opaque, as an overlay, plus the onsen.beacon plugin. This is the edition's desktop, wanted on the laptop too. |
 | `config/tmux/tmux.conf` | base | 2 | **Hamr#1233-11** (the load points); until then the file stays whole in base. The vim chords, session menus, status line and TPM stay in base. The fleet's lines move to a `hamr` file: `#(hamr-notify status)` in status-format[1], `@hugr_state` in the window pills, `bind a` (hamr-notify jump), and `hamr-status --save-order` on the swap binds. Base sets the same status line without the fleet's segment, and the `hamr` file overrides those options. The existing `source-file -q ~/.config/tmux/onsen.conf` is the theme palette's, not a layer's, so base adds its own load point, `source-file -q ~/.config/tmux/layers/*.conf`, after it. |
 | `default/agents/skills/omarchy/SKILL.md` | base | 1 | One paragraph on omarchy-desktop-env, which is base. |
-| `default/pacman/pacman-edge.conf` | base | 1 | Adds the `[onsen]` repository, which every host needs because each builds its own two packages. This file is the x86 template, though. Phase 3 has to add the same lines to `default/pacman/aarch64*/pacman-edge.conf`, which lack them today. |
+| `default/pacman/pacman-edge.conf` | base | 1 | Adds the `[onsen]` repository, which every host needs because each builds its own two packages. This file is the x86 template; phase 3 added the same lines to the two under `default/pacman/aarch64*/`. |
 | `logo.txt` | base | 1 | The edition's logo. |
 | `migrations/1781587663.sh` | base | 1 | The omarchy-nvim guard goes with base's removal of omarchy-nvim. |
 | `migrations/1788996284.sh` | base | 1 | As above. |

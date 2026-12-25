@@ -1,0 +1,6 @@
+# The aarch64-apple platform's packages (a Mac), added to
+# default/onsen/packages (and in its format) on that platform.
+#
+# None yet. What the Mac's image installs outside Quattro's lists (its boot
+# chain and firmware) belongs here, once `onsen update --check` on the first
+# one names it. A Mac does not read platforms/aarch64.
