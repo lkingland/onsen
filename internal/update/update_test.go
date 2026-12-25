@@ -924,7 +924,8 @@ func TestSelfUpdate(t *testing.T) {
 		target := filepath.Join(t.TempDir(), "go/bin/onsen")
 		write(t, target, "old build")
 		var reexec []string
-		self := &Self{Current: c.current, Reexec: func(path, extra string) error {
+		self := &Self{Current: c.current, Reexec: func(path string, extras ...string) error {
+			extra := strings.Join(extras, " ")
 			reexec = []string{path, extra}
 			return errors.New("stop here")
 		}}
@@ -1645,6 +1646,60 @@ func TestUpstreamChangesUnderAnOverrideShown(t *testing.T) {
 	}
 }
 
+// The run that finishes an unfinished one and then installs itself again is
+// still one run: a problem from before is the new build's too, so the lead
+// does not push.
+func TestSelfUpdateCarriesTheProblems(t *testing.T) {
+	m := publishes(t)
+	write(t, m.cfg.pending(), "")
+	m.noBuild = map[string]bool{"nnn": true}
+	delete(m.pkgs, "nnn")
+	inner := m.f.Handle
+	m.f.Handle = func(cmd run.Cmd) (string, error) {
+		switch {
+		case strings.Contains(cmd.String(), "ls-tree "+commit+" -- go.mod go.sum cmd internal"):
+			return "100644 blob aaa\tgo.mod\n", nil
+		case cmd.Name == "go" && cmd.Args[0] == "build":
+			return "", os.WriteFile(cmd.Args[2], []byte("new build"), 0o755)
+		case strings.HasSuffix(cmd.Name, "/onsen") && cmd.Args[0] == "--help":
+			return "usage", nil
+		case cmd.String() == "go list -f {{.Target}} ./cmd/onsen":
+			return filepath.Join(t.TempDir(), "onsen") + "\n", nil
+		}
+		return inner(cmd)
+	}
+	next := m.updater()
+	ran := false
+	u := m.updater()
+	u.Self = &Self{Current: "old", Reexec: func(_ string, extra ...string) error {
+		ran = true
+		m.noBuild = nil // it goes well from here
+		next.Getenv = func(name string) string {
+			for _, e := range extra {
+				if v, ok := strings.CutPrefix(e, name+"="); ok {
+					return v
+				}
+			}
+			return ""
+		}
+		return errors.New("replaced") // a real exec does not return
+	}}
+	err := u.Update(context.Background(), false)
+	if ran {
+		err = next.Update(context.Background(), false)
+	}
+	var code ExitCode
+	if !ran || !errors.As(err, &code) || code == 0 {
+		t.Fatalf("ran the new build %v, ended with %v\n%s", ran, err, out(u))
+	}
+	if len(m.pushes()) != 0 {
+		t.Error("pushed after a problem")
+	}
+	if said := out(next); !strings.Contains(said, "    declared packages: ") || !strings.Contains(said, "Nothing was pushed to origin") {
+		t.Errorf("the new build said\n%s", said)
+	}
+}
+
 // onsen installs itself again before it reads the layers after the rebase:
 // a host file a newer onsen writes may not read with the build running
 // now, and the new build reads them again at its own start.
@@ -1656,7 +1711,7 @@ func TestSelfUpdateBeforeTheLayersAreReadAgain(t *testing.T) {
 	}
 	var reexec bool
 	u := m.updater()
-	u.Self = &Self{Current: "old", Reexec: func(string, string) error {
+	u.Self = &Self{Current: "old", Reexec: func(string, ...string) error {
 		reexec = true
 		return errors.New("stop here")
 	}}

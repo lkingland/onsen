@@ -62,6 +62,7 @@ package update
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -316,6 +317,11 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 	if !exists(filepath.Join(u.PKGBUILDs, "pkgbuilds/omarchy-dev/PKGBUILD")) {
 		return fmt.Errorf("no upstream PKGBUILDs at %s (clone omacom-io/omarchy-pkgs there)", u.PKGBUILDs)
 	}
+	if carried := u.Getenv(carriedProblems); carried != "" {
+		if err := json.Unmarshal([]byte(carried), &u.problems); err != nil {
+			return fmt.Errorf("%s: %w", carriedProblems, err)
+		}
+	}
 	if !check {
 		if err := u.itself(); err != nil {
 			return err
@@ -334,7 +340,11 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 		}
 		// A machine whose host file is not here yet, or cannot be read. What
 		// settles either is a commit made on the lead, so it follows first,
-		// or it would stop here at every run.
+		// or it would stop here at every run. An unfinished run is then
+		// finished with the new commit's lists, there being no others to
+		// read: its config is still the published build's, from /etc/skel,
+		// and a listed unit that build lacks is a problem of this run's,
+		// which the build below settles for the next.
 		u.say("%v.", err)
 		if commit, err = u.catchUp(ctx); err != nil {
 			return err
@@ -703,6 +713,9 @@ func (u *Updater) rebase(ctx context.Context) (string, error) {
 	}
 	if behind > 0 {
 		u.say("%d new upstream commit(s). Rebasing; the YubiKey re-signs each of ours.", behind)
+		if err := u.signsOnlyOurs(ctx, f); err != nil {
+			return "", err
+		}
 		if err := f.Rebase(ctx); err != nil {
 			return "", err
 		}

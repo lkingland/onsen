@@ -308,6 +308,7 @@ func TestAMissingHostNamesHostNew(t *testing.T) {
 	write(t, r.u.HostnameFile, "lap\n")
 	write(t, filepath.Join(r.u.Fork, ".jj/keep"), "")
 	write(t, filepath.Join(r.u.PKGBUILDs, "pkgbuilds/omarchy-dev/PKGBUILD"), "")
+	r.u.Getenv = func(string) string { return "" }
 	ctx := context.Background()
 	_, diffErr := r.u.Diff(ctx)
 	for name, err := range map[string]error{

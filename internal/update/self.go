@@ -4,6 +4,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -26,12 +27,16 @@ type Self struct {
 	Current string
 	// Reexec replaces this process with the program at path, with extra
 	// added to the environment. It returns only on failure.
-	Reexec func(path string, extra string) error
+	Reexec func(path string, extra ...string) error
 }
 
 // reexecMarker is set in the environment of the onsen that Update starts,
 // so a build that still reports the wrong source cannot loop.
 const reexecMarker = "ONSEN_REEXEC"
+
+// carriedProblems hands the new build the problems this one recorded, as
+// JSON: the run is one run, and the lead pushes only when it had none.
+const carriedProblems = "ONSEN_PROBLEMS"
 
 // Update installs onsen from commit when commit's onsen source differs from
 // the running build's, then continues the run as the new build: the new
@@ -65,7 +70,15 @@ func (s *Self) Update(ctx context.Context, u *Updater, commit string) error {
 		u.problem(fmt.Errorf("onsen could not install itself from %s, so this run carries on as the installed build: %w", u.Bookmark, err))
 		return nil
 	}
-	return s.Reexec(target, reexecMarker+"="+source)
+	extra := []string{reexecMarker + "=" + source}
+	if len(u.problems) > 0 {
+		problems, err := json.Marshal(u.problems)
+		if err != nil {
+			return err
+		}
+		extra = append(extra, carriedProblems+"="+string(problems))
+	}
+	return s.Reexec(target, extra...)
 }
 
 // install builds onsen from commit, checks that the build starts, and only

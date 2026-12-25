@@ -379,8 +379,8 @@ a run would fetch, build and push. It moves nothing.`,
 				Local:  local,
 				Self: &update.Self{
 					Current: update.Source,
-					Reexec: func(path, extra string) error {
-						return syscall.Exec(path, os.Args, append(os.Environ(), extra))
+					Reexec: func(path string, extra ...string) error {
+						return syscall.Exec(path, os.Args, append(os.Environ(), extra...))
 					},
 				},
 			}

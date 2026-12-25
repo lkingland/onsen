@@ -139,8 +139,6 @@ type NoHostError struct {
 
 func (e *NoHostError) Error() string { return fmt.Sprintf("no host %q: %s is missing", e.Name, e.Dir) }
 
-// readHost reads onsen/hosts/<name>/host. Every error names the file and
-// the line.
 // CheckHosts is an error if any host's file under root cannot be read.
 func CheckHosts(root string) error {
 	entries, err := os.ReadDir(filepath.Join(root, dir, "hosts"))
@@ -173,6 +171,8 @@ func SaysLead(root, name string) bool {
 	return false
 }
 
+// readHost reads onsen/hosts/<name>/host. Every error names the file and
+// the line.
 func readHost(root, name string) (Host, error) {
 	hdir := filepath.Join(dir, "hosts", name)
 	if info, err := os.Stat(filepath.Join(root, hdir)); err != nil || !info.IsDir() {

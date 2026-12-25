@@ -48,7 +48,8 @@ func (u *Updater) peekOrigin(ctx context.Context) (string, error) {
 
 // compareOrigin is the lead's look at origin before it changes anything: a
 // commit there that this checkout never had was pushed from somewhere else,
-// and the rebase and the push would discard it. Only then is it fetched.
+// and the rebase and the push would discard it. It is not fetched into the
+// checkout, where a rebase would carry it along: that waits for the push.
 func (u *Updater) compareOrigin(ctx context.Context) error {
 	f := u.fork()
 	u.say("Comparing with %s.", u.Origin)
@@ -61,11 +62,6 @@ func (u *Updater) compareOrigin(ctx context.Context) error {
 	}
 	if err := u.noStrangers(ctx, f, origin, f.UpstreamCommit(ctx)); err != nil {
 		return err
-	}
-	if origin != f.OriginCommit(ctx) {
-		if err := f.FetchOrigin(ctx); err != nil {
-			return err
-		}
 	}
 	return u.recordOrigin(origin)
 }
@@ -92,14 +88,40 @@ func (u *Updater) noStrangers(ctx context.Context, f fork.Fork, origin string, u
 // out of it as the edition's.
 func (u *Updater) allOurs(ctx context.Context, f fork.Fork, commit string, upstream ...string) error {
 	unsigned, err := f.Unsigned(ctx, u.Signer, commit, upstream...)
-	if err != nil || len(unsigned) == 0 {
+	if err != nil {
 		return err
+	}
+	return u.allSigned(ctx, f, unsigned)
+}
+
+func (u *Updater) allSigned(ctx context.Context, f fork.Fork, unsigned []string) error {
+	if len(unsigned) == 0 {
+		return nil
 	}
 	if err := u.name(ctx, f, unsigned); err != nil {
 		return err
 	}
 	return fmt.Errorf("%s under %s without a good signature by the edition's key, %s. A commit that belongs there is signed with jj -R %s sign --ignore-immutable -r <commit>; any other was not made here",
 		plural(len(unsigned), "commit"), u.Bookmark, u.Signer, u.Fork)
+}
+
+// signsOnlyOurs is an error if the rebase would carry along, and sign, a
+// commit that is not under the bookmark and that the edition's key has not
+// signed: a stranger's, fetched here, whose author line says it is ours.
+func (u *Updater) signsOnlyOurs(ctx context.Context, f fork.Fork) error {
+	carried, err := f.Carried(ctx)
+	if err != nil {
+		return err
+	}
+	unsigned, err := f.UnsignedOf(ctx, u.Signer, carried)
+	if err != nil || len(unsigned) == 0 {
+		return err
+	}
+	if err := u.name(ctx, f, unsigned); err != nil {
+		return err
+	}
+	return fmt.Errorf("%s on top of ours without a good signature by the edition's key, and the rebase would sign what it carries along. Sign what was made here with jj -R %[2]s sign --ignore-immutable -r <commit>, and drop what was not with jj -R %[2]s abandon --ignore-immutable <commit>",
+		plural(len(unsigned), "commit"), u.Fork)
 }
 
 func (u *Updater) name(ctx context.Context, f fork.Fork, commits []string) error {
@@ -126,6 +148,21 @@ func (u *Updater) push(ctx context.Context, commit string) {
 
 func (u *Updater) tryPush(ctx context.Context, commit string) error {
 	f := u.fork()
+	// Someone may have pushed since the run compared.
+	origin, err := u.peekOrigin(ctx)
+	if err != nil {
+		return err
+	}
+	if origin != "" {
+		if err := u.noStrangers(ctx, f, origin, f.UpstreamCommit(ctx)); err != nil {
+			return err
+		}
+		if origin != f.OriginCommit(ctx) { // jj pushes over what it last fetched
+			if err := f.FetchOrigin(ctx); err != nil {
+				return err
+			}
+		}
+	}
 	// What is checked here is what is pushed: everything from now on reads
 	// the repository as it is at this moment, the push included.
 	op, err := f.Operation(ctx)
@@ -140,17 +177,17 @@ func (u *Updater) tryPush(ctx context.Context, commit string) error {
 	if now != commit {
 		return fmt.Errorf("it moved from %s to %s during the run, and that was not installed here. Run onsen update again", short(commit), short(now))
 	}
-	origin, upstream := f.OriginCommit(ctx), f.UpstreamCommit(ctx)
+	upstream := f.UpstreamCommit(ctx)
+	if fetched := f.OriginCommit(ctx); fetched != origin {
+		return fmt.Errorf("%s moved from %s to %s while this looked. Run onsen update again", u.Origin, short(origin), short(fetched))
+	}
 	if origin == commit {
 		u.say("%s already has this %s; nothing to push.", u.Origin, u.Bookmark)
 		return u.recordOrigin(commit)
 	}
-	// Someone may have fetched since the run compared.
-	if err := u.noStrangers(ctx, f, origin, upstream); err != nil {
-		return err
-	}
-	// Every follower would refuse it.
-	if err := f.Signed(ctx, commit, u.Signer); err != nil {
+	// Each one again: jj's rebase signs only what its user authored, so one
+	// that was signed by hand is not signed any more.
+	if err := u.allOurs(ctx, f, commit, upstream); err != nil {
 		return err
 	}
 	if err := u.publishable(ctx, f, commit, origin, upstream); err != nil {
@@ -172,6 +209,13 @@ func (u *Updater) tryPush(ctx context.Context, commit string) error {
 		return err
 	}
 	u.say("Pushed %s: %s's was %s and is now %s, with %s of ours it did not have.", u.Bookmark, u.Origin, from, short(commit), plural(len(ours), "commit"))
+	if origin != "" {
+		// What origin held before is nobody's now; the next rebase would
+		// carry along what of it sits on ours.
+		if err := u.fork().Drop(ctx, origin); err != nil {
+			u.say("Could not drop %s's old commits from the log: %v", u.Origin, err)
+		}
+	}
 	return nil
 }
 
@@ -283,6 +327,13 @@ func (u *Updater) stand(ctx context.Context, f fork.Fork, was string, last []str
 	return s, err
 }
 
+// toOrigin is the commands that put a checkout on origin's commit, whatever
+// it is on.
+func (u *Updater) toOrigin() string {
+	return fmt.Sprintf("jj -R %[1]s git fetch --remote %[2]s --branch %[3]s, jj -R %[1]s bookmark set --allow-backwards %[3]s -r %[3]s@%[2]s, and jj -R %[1]s new %[3]s",
+		u.Fork, u.Origin, u.Bookmark)
+}
+
 // refuse is why a follower would not build from s, or nil.
 func (u *Updater) refuse(ctx context.Context, f fork.Fork, was string, s standing) error {
 	switch {
@@ -296,13 +347,34 @@ func (u *Updater) refuse(ctx context.Context, f fork.Fork, was string, s standin
 		if err := u.name(ctx, f, s.local); err != nil {
 			return err
 		}
-		return fmt.Errorf("this checkout's %[1]s holds %[2]s that %[3]s does not have. Build them on this machine alone with onsen update --local, or take them to the lead. Once it has pushed them, they are there under new ids: put this checkout on them with jj -R %[4]s git fetch --remote %[3]s --branch %[1]s, jj -R %[4]s bookmark set --allow-backwards %[1]s -r %[1]s@%[3]s, and jj -R %[4]s new %[1]s",
-			u.Bookmark, plural(len(s.local), "commit"), u.Origin, u.Fork)
-	case s.back(was):
-		return fmt.Errorf("%s's %s has gone back, from %s to the earlier %s. If that was meant, run jj -R %s bookmark set --allow-backwards %s -r %s and jj new %s, then run again",
-			u.Origin, u.Bookmark, short(was), short(s.target), u.Fork, u.Bookmark, short(s.target), u.Bookmark)
+		return fmt.Errorf("this checkout's %[1]s holds %[2]s that %[3]s does not have. Build them on this machine alone with onsen update --local, or take them to the lead. Once it has pushed them, they are there under new ids: put this checkout on them with %[4]s",
+			u.Bookmark, plural(len(s.local), "commit"), u.Origin, u.toOrigin())
+	case len(s.local) > 0:
+		unsigned, err := f.UnsignedOf(ctx, u.Signer, s.local)
+		if err != nil {
+			return err
+		}
+		return u.allSigned(ctx, f, unsigned)
 	}
-	return f.Signed(ctx, u.builds(was, s), u.Signer)
+	if err := f.Signed(ctx, s.target, u.Signer); err != nil {
+		return err
+	}
+	// The signature says who made it, not when. Every master the lead ever
+	// published is signed, and an old one is no ancestor of this one once a
+	// rebase lies between; the time it was made is signed too.
+	then, err := f.Committed(ctx, s.target)
+	if err != nil {
+		return err
+	}
+	now, err := f.Committed(ctx, was)
+	if err != nil {
+		return err
+	}
+	if s.back(was) || then < now {
+		return fmt.Errorf("%s's %s has gone back, from %s to the earlier %s. If that was meant, put this checkout on it with %s, then run again",
+			u.Origin, u.Bookmark, short(was), short(s.target), u.toOrigin())
+	}
+	return nil
 }
 
 // builds is the commit a follower builds: origin's, or with --local the

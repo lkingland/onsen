@@ -10,6 +10,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/lkingland/onsen/internal/run"
 )
@@ -164,6 +165,7 @@ type pair struct {
 	lead, fol  *machine
 	// What happens while the lead's omarchy update, and its scan, run.
 	during, scanning func()
+	fetching         func() // and before it fetches origin
 }
 
 func sh(t *testing.T, dir, name string, args ...string) string {
@@ -252,6 +254,9 @@ func (p *pair) real(m *machine, key string) {
 		line := c.String()
 		if line == "omarchy-update -y" && m == p.lead && p.during != nil {
 			p.during()
+		}
+		if strings.Contains(line, " git fetch --remote origin ") && m == p.lead && p.fetching != nil {
+			p.fetching()
 		}
 		if c.Name == "tar" && m == p.lead && p.scanning != nil {
 			p.scanning()
@@ -415,7 +420,34 @@ func TestRehearsalOriginMovesDuringTheRun(t *testing.T) {
 	p := newPair(t)
 	p.upstream("u2")
 	p.during = p.elsewhere
+	p.stops(p.lead, "not pushed: origin's master holds 1 commit that this checkout does not know")
+	if sh(t, p.origin, "git", "log", "-1", "--format=%s", "master") != "from elsewhere" {
+		t.Error("the push went over the other's commit")
+	}
+}
+
+// And after the last look, where only jj's own check is left.
+func TestRehearsalOriginMovesDuringTheScan(t *testing.T) {
+	p := newPair(t)
+	p.upstream("u2")
+	p.scanning = func() { p.scanning = nil; p.elsewhere() }
 	p.stops(p.lead, "refs/heads/master (reason: stale info)")
+	if sh(t, p.origin, "git", "log", "-1", "--format=%s", "master") != "from elsewhere" {
+		t.Error("the push went over the other's commit")
+	}
+}
+
+// And between that look and the fetch: what came with it was not looked at.
+func TestRehearsalOriginMovesBeforeTheFetch(t *testing.T) {
+	p := newPair(t)
+	p.ours(p.lead, "more", "x\n")
+	p.run(p.lead)
+	known := p.published()
+	// Origin on an older master of ours is one to fetch, and no stranger.
+	sh(t, p.origin, "git", "update-ref", "refs/heads/master", known+"~1")
+	p.upstream("u2")
+	p.fetching = func() { p.fetching = nil; p.elsewhere() }
+	p.stops(p.lead, "while this looked")
 	if sh(t, p.origin, "git", "log", "-1", "--format=%s", "master") != "from elsewhere" {
 		t.Error("the push went over the other's commit")
 	}
@@ -476,8 +508,8 @@ func TestRehearsalAFollowerBuildsOnlyASignedCommit(t *testing.T) {
 	was := p.at(p.fol, "master")
 	for range 2 {
 		p.stops(p.fol, "no good signature by the edition's key")
-		if p.at(p.fol, "master") != was || p.at(p.fol, "@-") != was {
-			t.Fatal("the checkout moved")
+		if p.at(p.fol, "master") != was || p.at(p.fol, "@-") != was || p.at(p.fol, "master@origin") != was {
+			t.Fatal("the checkout moved, or fetched what it refused")
 		}
 	}
 	for _, name := range []string{"makepkg", "go", "omarchy-update"} {
@@ -730,13 +762,7 @@ func TestRehearsalTheWayBackForACommitTakenToTheLead(t *testing.T) {
 	if err == nil {
 		t.Fatalf("ran on:\n%s", out(u))
 	}
-	steps := regexp.MustCompile(`jj -R (\S+) (git fetch [^,]+|bookmark set [^,]+|new \S+)`).FindAllStringSubmatch(err.Error(), -1)
-	if len(steps) != 3 {
-		t.Fatalf("gave %q in %v", steps, err)
-	}
-	for _, s := range steps {
-		p.jj(p.fol, strings.Fields(s[2])...)
-	}
+	p.follow(p.fol, err)
 	p.run(p.fol)
 	if p.at(p.fol, "master") != p.published() {
 		t.Error("not on origin's")
@@ -745,13 +771,24 @@ func TestRehearsalTheWayBackForACommitTakenToTheLead(t *testing.T) {
 
 func TestRehearsalLocalMustBeSignedToo(t *testing.T) {
 	p := newPair(t)
-	p.ours(p.fol, "mine", "x\n")
-	p.fol.cfg.Signer = strings.Repeat("0", 40)
+	p.signing("drop")
+	p.ours(p.fol, "unsigned", "x\n")
+	p.signing("own")
+	p.ours(p.fol, "signed", "x\n") // the tip is good, and so is origin's
 	u := p.fol.unread()
 	u.Local = true
-	if err := u.Update(context.Background(), false); err == nil || !strings.Contains(err.Error(), "no good signature") {
-		t.Errorf("ended with %v", err)
+	err := u.Update(context.Background(), false)
+	if err == nil || !strings.Contains(err.Error(), "1 commit under master without a good signature") || !strings.Contains(errs(u), "add unsigned") {
+		t.Errorf("ended with %v\n%s", err, errs(u))
 	}
+}
+
+// signing sets when jj signs a commit: "own", as the operator's jj does, or
+// "drop", never.
+func (p *pair) signing(behavior string) {
+	p.t.Helper()
+	conf := os.Getenv("JJ_CONFIG")
+	write(p.t, conf, regexp.MustCompile(`behavior = "\w+"`).ReplaceAllString(read(p.t, conf), `behavior = "`+behavior+`"`))
 }
 
 func TestRehearsalANewMachinesOwnEditsAreKept(t *testing.T) {
@@ -821,11 +858,10 @@ func TestRehearsalAFetchDuringTheRunHidesNoStranger(t *testing.T) {
 // published: every follower would refuse it.
 func TestRehearsalAnUnsignedRebaseIsNotPushed(t *testing.T) {
 	p := newPair(t)
-	conf := os.Getenv("JJ_CONFIG")
-	write(t, conf, strings.Replace(read(t, conf), `behavior = "own"`, `behavior = "drop"`, 1))
+	p.signing("drop")
 	before := p.published()
 	p.upstream("u2")
-	p.stops(p.lead, "was not pushed: commit")
+	p.stops(p.lead, "was not pushed: 1 commit under master without a good signature")
 	if p.published() != before {
 		t.Error("pushed it")
 	}
@@ -867,5 +903,165 @@ func TestRehearsalAFollowerKnowsOriginsOldCommits(t *testing.T) {
 		p.jj(p.fol, "bookmark", "set", "--allow-backwards", "master", "-r", mine)
 		p.jj(p.fol, "new", "master")
 		p.stops(p.fol, "holds 1 commit that origin does not have")
+	}
+}
+
+// Every master the lead published stays signed. Once a rebase lies between,
+// an old one is no ancestor of the one a follower is on.
+func TestRehearsalAFollowerRefusesAnOlderMaster(t *testing.T) {
+	p := newPair(t)
+	old := p.published()
+	time.Sleep(1100 * time.Millisecond) // a commit's time is in seconds
+	p.upstream("u2")
+	p.run(p.lead)
+	p.run(p.fol)
+	now := p.at(p.fol, "master")
+	sh(t, p.origin, "git", "update-ref", "refs/heads/master", old)
+	p.fol.f.Calls = nil
+	p.stops(p.fol, "origin's master has gone back")
+	if p.at(p.fol, "master") != now || p.at(p.fol, "master@origin") != now || p.at(p.fol, "@-") != now {
+		t.Error("the checkout moved")
+	}
+	if got := p.fol.f.Matching("omarchy-update"); len(got) != 0 {
+		t.Errorf("ran %q", got)
+	}
+	u, err := p.fol.update(true)
+	if err == nil {
+		t.Fatalf("the check passed it:\n%s", out(u))
+	}
+	// The way out, when it was meant.
+	p.follow(p.fol, err)
+	p.run(p.fol)
+	if p.at(p.fol, "master") != old {
+		t.Error("the way out did not lead there")
+	}
+}
+
+// git ls-remote matches a name's tail, and lists the decoys first.
+func TestRehearsalADecoyIsNotMaster(t *testing.T) {
+	p := newPair(t)
+	good := p.published()
+	p.elsewhere()
+	theirs := p.published()
+	for _, decoy := range []string{"refs/a/refs/heads/master", "refs/heads/a/refs/heads/master"} {
+		sh(t, p.origin, "git", "update-ref", decoy, good)
+	}
+	for _, m := range []*machine{p.lead, p.fol} {
+		if got, err := m.unread().peekOrigin(context.Background()); err != nil || got != theirs {
+			t.Errorf("read %s (%v), want %s", got, err, theirs)
+		}
+	}
+	p.stops(p.lead, "holds 1 commit that this checkout does not know")
+	p.stops(p.fol, "no good signature")
+	// Nothing but decoys is no master at all.
+	sh(t, p.origin, "git", "update-ref", "-d", "refs/heads/master")
+	p.stops(p.fol, "no such branch")
+}
+
+// jj signs what its user authored. A contributor's commit, signed here by
+// hand, comes out of the next rebase unsigned, under a signed tip.
+func TestRehearsalAnUnsignedCommitUnderASignedTipStopsThePush(t *testing.T) {
+	p := newPair(t)
+	write(t, filepath.Join(p.lead.cfg.Fork, "contrib"), "x\n")
+	p.jj(p.lead, "commit", "-m", "a contribution")
+	p.jj(p.lead, "metaedit", "-r", "@-", "--author", "Other <o@example.invalid>")
+	p.jj(p.lead, "sign", "-r", "@-")
+	p.jj(p.lead, "bookmark", "set", "master", "-r", "@-")
+	p.ours(p.lead, "on-top", "x\n")
+	p.run(p.lead)
+	was := p.published()
+	p.upstream("u2")
+	p.stops(p.lead, "was not pushed: 1 commit under master without a good signature")
+	if p.published() != was {
+		t.Fatal("pushed it")
+	}
+	contrib := p.at(p.lead, "master-")
+	p.jj(p.lead, "--ignore-immutable", "sign", "-r", contrib)
+	p.run(p.lead) // the way out it gives
+	p.run(p.fol)
+}
+
+// A stranger's commit whose author line says it is ours sits on our own, so
+// a rebase could carry it along and sign it.
+func TestRehearsalADiscardedStrangerIsNeverSigned(t *testing.T) {
+	for _, how := range []string{"", "fetched by hand", "no rebase in that run"} {
+		fetchedByHand := how == "fetched by hand"
+		p := newPair(t)
+		t.Setenv("GIT_AUTHOR_EMAIL", "t@example.invalid")
+		p.elsewhere()
+		theirs, mine := p.published(), p.at(p.lead, "master")
+		p.stops(p.lead, "does not know")
+		if fetchedByHand {
+			p.jj(p.lead, "git", "fetch", "--remote", "origin")
+			p.jj(p.lead, "bookmark", "set", "--allow-backwards", "master", "-r", mine)
+			p.jj(p.lead, "new", "master")
+		}
+		write(t, p.lead.cfg.atOrigin(), theirs+"\n") // it is to go
+		if how != "no rebase in that run" {
+			p.upstream("u2")
+		}
+		if fetchedByHand {
+			p.stops(p.lead, "1 commit on top of ours without a good signature")
+			p.jj(p.lead, "abandon", "--ignore-immutable", theirs)
+		}
+		p.run(p.lead)
+		p.upstream("u3")
+		p.run(p.lead)
+		if p.published() != p.at(p.lead, "master") {
+			t.Error("the discard did not lead to a push")
+		}
+		all := sh(t, p.lead.cfg.Fork, "git", "cat-file", "--batch-check=%(objecttype) %(objectname)", "--batch-all-objects")
+		seen := 0
+		for _, line := range strings.Split(all, "\n") {
+			id, ok := strings.CutPrefix(line, "commit ")
+			if !ok || sh(t, p.lead.cfg.Fork, "git", "log", "-1", "--format=%s", id) != "from elsewhere" {
+				continue
+			}
+			seen++
+			if got := sh(t, p.lead.cfg.Fork, "git", "log", "-1", "--format=%G?", id); got != "N" {
+				t.Errorf("%q: the stranger's %s is signed (%s)", how, id, got)
+			}
+		}
+		if seen == 0 {
+			t.Error("the stranger's commit is not there to look at")
+		}
+	}
+}
+
+// What else sits on the commit the follower leaves keeps it: another
+// bookmark, or another workspace working on that very commit.
+func TestRehearsalFollowKeepsWhatIsHeld(t *testing.T) {
+	for name, hold := range map[string]func(p *pair){
+		"a bookmark": func(p *pair) { p.jj(p.fol, "bookmark", "create", "keep", "-r", "master") },
+		"a workspace": func(p *pair) {
+			dir := filepath.Join(p.t.TempDir(), "second")
+			p.jj(p.fol, "workspace", "add", "--name", "second", dir)
+			sh(p.t, dir, "jj", "--ignore-immutable", "edit", "master")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			p := newPair(t)
+			old := p.at(p.fol, "master")
+			hold(p)
+			p.upstream("u2")
+			p.run(p.lead)
+			p.run(p.fol)
+			// Naming a hidden commit shows it, so look for it among them all.
+			if got := p.jj(p.fol, "--ignore-working-copy", "log", "-r", "all()", "--no-graph", "-T", `commit_id ++ "\n"`); !strings.Contains(got, old) {
+				t.Errorf("the commit %s holds is gone", name)
+			}
+		})
+	}
+}
+
+// follow does the jj steps an error gives.
+func (p *pair) follow(m *machine, err error) {
+	p.t.Helper()
+	steps := regexp.MustCompile(`jj -R (\S+) (git fetch [^,]+|bookmark set [^,]+|new [^\s,]+)`).FindAllStringSubmatch(err.Error(), -1)
+	if len(steps) != 3 {
+		p.t.Fatalf("gave %q in %v", steps, err)
+	}
+	for _, s := range steps {
+		p.jj(m, strings.Fields(s[2])...)
 	}
 }

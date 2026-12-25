@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strconv"
 	"strings"
 	"unicode"
 
@@ -211,6 +212,18 @@ func (f Fork) Unsigned(ctx context.Context, key, commit string, others ...string
 			args = append(args, "^"+o)
 		}
 	}
+	return f.unsigned(ctx, key, args)
+}
+
+// UnsignedOf is each of commits that has no good signature by key.
+func (f Fork) UnsignedOf(ctx context.Context, key string, commits []string) ([]string, error) {
+	if len(commits) == 0 {
+		return nil, nil
+	}
+	return f.unsigned(ctx, key, append([]string{"log", "--no-walk=unsorted", "--no-color", "--format=%H %G? %GP"}, commits...))
+}
+
+func (f Fork) unsigned(ctx context.Context, key string, args []string) ([]string, error) {
 	out, err := f.Run.Output(ctx, f.git(args...))
 	if err != nil {
 		return nil, err
@@ -222,6 +235,25 @@ func (f Fork) Unsigned(ctx context.Context, key, commit string, others ...string
 		}
 	}
 	return unsigned, nil
+}
+
+// Carried is each commit that a rebase of the bookmark would rewrite beside
+// the bookmark's own and sign, by jj's setting to sign what the user
+// authored: the user's, as far as its author line says, on top of ours.
+func (f Fork) Carried(ctx context.Context) ([]string, error) {
+	out, err := f.Run.Output(ctx, f.jjStill("log", "-r",
+		"(roots("+f.Upstream+".."+f.Bookmark+"):: ~ ::"+f.Bookmark+") & mine()", "--no-graph", "-T", `commit_id ++ "\n"`))
+	return run.Lines(out), err
+}
+
+// Committed is when commit was made or last rewritten, in seconds. The time
+// is inside what a signature signs.
+func (f Fork) Committed(ctx context.Context, commit string) (int64, error) {
+	out, err := f.Run.Output(ctx, f.git("log", "-1", "--no-color", "--format=%ct", commit))
+	if err != nil {
+		return 0, err
+	}
+	return strconv.ParseInt(strings.TrimSpace(out), 10, 64)
 }
 
 // good reads "%G? %GP". %G? is G for a good signature, U for one by a key
@@ -248,9 +280,15 @@ func (f Fork) Follow(ctx context.Context, target string) error {
 	if err := f.Run.Run(ctx, f.jj("new", "commit_id("+target+")")); err != nil {
 		return err
 	}
+	return f.Drop(ctx, was)
+}
+
+// Drop abandons the commits under was, an earlier commit of the bookmark's,
+// that nothing else holds: no other head, bookmark or workspace.
+func (f Fork) Drop(ctx context.Context, was string) error {
 	left := f.jjStill("abandon", "::"+was+" ~ ::((visible_heads() ~ "+was+") | bookmarks() | remote_bookmarks() | tags() | working_copies())")
 	left.Quiet = true
-	_, err = f.Run.Output(ctx, left)
+	_, err := f.Run.Output(ctx, left)
 	return err
 }
 
@@ -289,7 +327,13 @@ func (f Fork) Peek(ctx context.Context, remote, branch string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	id, _, _ := strings.Cut(strings.TrimSpace(out), "\t")
+	// ls-remote matches by a name's tail: a/refs/heads/master is listed too.
+	id := ""
+	for _, line := range run.Lines(out) {
+		if at, name, _ := strings.Cut(line, "\t"); name == ref {
+			id = at
+		}
+	}
 	if id == "" {
 		return "", fmt.Errorf("%s has no %s: %w", remote, branch, ErrNoBranch)
 	}
