@@ -1,0 +1,15 @@
+# The x86 platform's packages, added to default/onsen/packages (and in its
+# format) on that platform.
+
+# --- Base system the installer adds outside Quattro's lists ------------------
+amd-ucode            # AMD CPU microcode
+efibootmgr           # the installer's UEFI boot entry
+mkinitcpio           # the installer's initramfs
+
+# --- The base system, which upstream's lists no longer name ---------------------
+# omarchy#20292 moved these out of install/*.packages (the installer owns
+# them). They are x86's boot chain and firmware: a Mac's image brings its own.
+linux-omarchy
+linux-omarchy-headers
+linux-firmware
+limine

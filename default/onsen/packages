@@ -20,10 +20,7 @@
 # --- Base system the installer adds outside Quattro's lists ------------------
 # The first sync after a fresh install names any other installer package
 # missing here.
-amd-ucode            # AMD CPU microcode
 omarchy-keyring      # omarchy-update-keyring installs it explicitly when missing
-efibootmgr           # the installer's UEFI boot entry
-mkinitcpio           # the installer's initramfs
 sudo                 # the installer's privilege escalation
 
 # --- Removed from stock --------------------------------------------------------
@@ -108,10 +105,6 @@ ggml-hip             # llama.cpp's ROCm backend for the 7900 XT
 # omarchy#20292 moved these out of install/*.packages (the installer owns them),
 # but this machine still runs on them. Declared so the check doesn't flag them.
 base
-linux-omarchy
-linux-omarchy-headers
-linux-firmware
-limine
 btrfs-progs
 zram-generator
 pipewire
