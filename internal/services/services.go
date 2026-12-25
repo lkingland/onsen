@@ -1,4 +1,5 @@
-// Package services enables the declared services in default/onsen/services.
+// Package services enables the declared services in default/onsen/services
+// and the machine's layers' lists (package layers).
 //
 // Each line is "user <unit>" or "system <unit>"; "#" starts a comment.
 // Services come after packages: a unit can only be enabled once the package
@@ -23,9 +24,22 @@ type Service struct {
 	Unit string
 }
 
-// Read reads a services file. Every line is checked before any is used, so
-// a bad line stops the run before a unit is enabled.
-func Read(path string) ([]Service, error) {
+// Read reads services files, in order: the base's and each layer's (see
+// package layers). Every line is checked before any is used, so a bad line
+// stops the run before a unit is enabled.
+func Read(paths ...string) ([]Service, error) {
+	var out []Service
+	for _, path := range paths {
+		svcs, err := read(path)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, svcs...)
+	}
+	return out, nil
+}
+
+func read(path string) ([]Service, error) {
 	data, err := os.ReadFile(path)
 	if err != nil {
 		return nil, err

@@ -33,10 +33,12 @@ type Trees struct {
 	Home string   // the home directory
 	Gold string   // the gold record: each managed file as of the last sync
 	Dirs []string // the trees under Skel and Home: .config, .gnupg, and .ssh
-	// Fork is the fork's checkout, where a change is committed before any
-	// package ships it: its copy of a file is as clean as the skeleton's, so
-	// committing drift clears it before the run that installs it. "" to skip.
-	Fork string
+	// Fork is where the fork's checkout keeps the file at a repo-relative
+	// path (config/tmux/tmux.conf): the file the machine's layers compose
+	// there. A change is committed to the fork before any package ships it,
+	// so its copy of a file is as clean as the skeleton's, and committing
+	// drift clears it before the run that installs it. nil to skip.
+	Fork func(rel string) string
 	// Ignore is the drift-ignore list, one glob per entry (see Match).
 	Ignore []string
 }
@@ -44,21 +46,24 @@ type Trees struct {
 // The first line of the gold record.
 const goldHeader = "# written by onsen update: ~/.config, ~/.gnupg, and ~/.ssh as of the last sync"
 
-// ReadIgnore reads a drift-ignore file: one glob per line; blank lines and
-// lines starting with "#" are skipped. A missing file is an empty list.
-func ReadIgnore(path string) ([]string, error) {
-	data, err := os.ReadFile(path)
-	if errors.Is(err, fs.ErrNotExist) {
-		return nil, nil
-	}
-	if err != nil {
-		return nil, err
-	}
+// ReadIgnore reads drift-ignore files, in order (the base's and each
+// layer's): one glob per line; blank lines and lines starting with "#" are
+// skipped. A missing file is an empty list.
+func ReadIgnore(paths ...string) ([]string, error) {
 	var globs []string
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if line != "" && !strings.HasPrefix(line, "#") {
-			globs = append(globs, line)
+	for _, path := range paths {
+		data, err := os.ReadFile(path)
+		if errors.Is(err, fs.ErrNotExist) {
+			continue
+		}
+		if err != nil {
+			return nil, err
+		}
+		for _, line := range strings.Split(string(data), "\n") {
+			line = strings.TrimSpace(line)
+			if line != "" && !strings.HasPrefix(line, "#") {
+				globs = append(globs, line)
+			}
 		}
 	}
 	return globs, nil
@@ -185,13 +190,13 @@ func Linked(home, rel string) string {
 // forkPath is where the fork's checkout keeps the file it ships at rel:
 // config/ for ~/.config, etc/skel/ for the rest.
 func (s *state) forkPath(rel string) string {
-	if s.t.Fork == "" {
+	if s.t.Fork == nil {
 		return ""
 	}
 	if rest, ok := strings.CutPrefix(rel, ".config/"); ok {
-		return filepath.Join(s.t.Fork, "config", rest)
+		return s.t.Fork(filepath.Join("config", rest))
 	}
-	return filepath.Join(s.t.Fork, "etc/skel", rel)
+	return s.t.Fork(filepath.Join("etc/skel", rel))
 }
 
 func (s *state) ignored(rel string) bool {

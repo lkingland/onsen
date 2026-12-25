@@ -439,7 +439,7 @@ func TestCheckAcceptsForkCopy(t *testing.T) {
 	b.write(fork, "config/tmux/tmux.conf", "set -g prefix C-b\n")
 	b.write(fork, "etc/skel/.gnupg/common.conf", "use-keyboxd\nno-autostart\n")
 
-	b.trees.Fork = fork
+	b.trees.Fork = func(rel string) string { return filepath.Join(fork, rel) }
 	got, err := Check(b.trees)
 	if err != nil {
 		t.Fatal(err)
@@ -448,7 +448,7 @@ func TestCheckAcceptsForkCopy(t *testing.T) {
 		t.Errorf("with the fork's copies: got %q, want none", got)
 	}
 
-	b.trees.Fork = ""
+	b.trees.Fork = nil
 	got, err = Check(b.trees)
 	if err != nil {
 		t.Fatal(err)

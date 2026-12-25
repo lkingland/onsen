@@ -26,6 +26,8 @@ type bench struct {
 	noSig     bool              // makepkg forgets the signature
 	pkgvers   map[string]string // pkg -> the pkgver line makepkg saw
 	srcSeen   string            // what OMARCHY_SRC held
+	srcLayers bool              // OMARCHY_SRC still held onsen/hosts
+	layered   bool              // the archive's host layer replaces version
 	said      []string
 }
 
@@ -58,6 +60,8 @@ func newBench(t *testing.T) *bench {
 		User:      "drekar",
 		Now:       func() time.Time { return time.Date(2026, 10, 13, 14, 5, 0, 0, time.FixedZone("x", 3600)) },
 		Say:       func(s string) { w.said = append(w.said, s) },
+		Host:      "box",
+		Platform:  "x86",
 	}
 	return w
 }
@@ -71,12 +75,22 @@ func (w *bench) handle(c run.Cmd) (string, error) {
 	case c.String() == "git -C /fork rev-list --count "+commit:
 		return "6917\n", nil
 	case c.Name == "git" && c.Args[2] == "archive":
-		// A tree with one file, as git archive would write it.
+		// A tree with one file and the host box, as git archive would
+		// write it; layered, box's layer replaces the file.
 		dir := w.t.TempDir()
-		if err := os.WriteFile(filepath.Join(dir, "version"), []byte("4.0.0\n"), 0o644); err != nil {
-			return "", err
+		files := map[string]string{"version": "4.0.0\n", "onsen/hosts/box/host": "lead\n"}
+		if w.layered {
+			files["onsen/hosts/box/tree/version"] = "4.0.0 for box\n"
 		}
-		return "", exec.Command("tar", "-c", "-f", c.Args[4], "-C", dir, "version").Run()
+		for rel, body := range files {
+			if err := os.MkdirAll(filepath.Dir(filepath.Join(dir, rel)), 0o755); err != nil {
+				return "", err
+			}
+			if err := os.WriteFile(filepath.Join(dir, rel), []byte(body), 0o644); err != nil {
+				return "", err
+			}
+		}
+		return "", exec.Command("tar", "-c", "-f", c.Args[4], "-C", dir, ".").Run()
 	case c.Name == "tar" || c.Name == "cp":
 		return "", exec.Command(c.Name, c.Args...).Run()
 	case c.Name == "install" && c.Sudo:
@@ -109,6 +123,8 @@ func (w *bench) handle(c run.Cmd) (string, error) {
 			if src, ok := strings.CutPrefix(e, "OMARCHY_SRC="); ok {
 				got, _ := os.ReadFile(filepath.Join(src, "version"))
 				w.srcSeen = string(got)
+				_, err := os.Lstat(filepath.Join(src, "onsen/hosts"))
+				w.srcLayers = err == nil
 			}
 		}
 		file := filepath.Join(c.Dir, pkg+"-"+ver+"-1-x86_64.pkg.tar.zst")
@@ -164,7 +180,7 @@ func TestPublishBuildsSignsAndRecords(t *testing.T) {
 		}
 	}
 	rec, _ := os.ReadFile(w.b.Record)
-	if string(rec) != "forktree+pkgtree 0123456789ab "+want+"\n" {
+	if string(rec) != "forktree+pkgtree+box@x86 0123456789ab "+want+"\n" {
 		t.Errorf("record %q", rec)
 	}
 	if w.f.Index("sudo install -d -m 0755 -o drekar -g drekar "+w.b.RepoDir) < 0 {
@@ -198,6 +214,36 @@ func TestPublishSkipsWhatIsPublished(t *testing.T) {
 	}
 	if _, err := w.publish(); err != nil || len(w.f.Matching("makepkg")) != n+4 {
 		t.Errorf("missing database: %v, %d builds", err, len(w.f.Matching("makepkg")))
+	}
+	// So does another platform on the same commit.
+	w.b.Platform = "aarch64"
+	if _, err := w.publish(); err != nil || len(w.f.Matching("makepkg")) != n+6 {
+		t.Errorf("another platform: %v, %d builds", err, len(w.f.Matching("makepkg")))
+	}
+}
+
+// The packages are built from the machine's composition of the commit: its
+// layers copied over the tree, and no layer directory left in it.
+func TestPublishBuildsTheComposedTree(t *testing.T) {
+	w := newBench(t)
+	w.layered = true
+	if _, err := w.publish(); err != nil {
+		t.Fatal(err)
+	}
+	if w.srcSeen != "4.0.0 for box\n" {
+		t.Errorf("OMARCHY_SRC held %q, want box's layer", w.srcSeen)
+	}
+	if w.srcLayers {
+		t.Error("OMARCHY_SRC still holds onsen/hosts")
+	}
+	// A host the commit does not have stops the build.
+	w = newBench(t)
+	w.b.Host = "nimbus"
+	if _, err := w.publish(); err == nil || !strings.Contains(err.Error(), "onsen/hosts/nimbus") {
+		t.Errorf("a missing host: %v", err)
+	}
+	if len(w.f.Matching("makepkg")) != 0 {
+		t.Error("built without the host")
 	}
 }
 

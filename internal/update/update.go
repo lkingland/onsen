@@ -6,7 +6,8 @@
 //     must still match the copy recorded at the last run (or the copy the
 //     installed /etc/skel ships now), and no file or directory may have
 //     appeared beside them. Every explicitly installed package must be
-//     declared, by Quattro's install lists or default/onsen/packages. A hand
+//     declared, by Quattro's install lists or the machine's package lists
+//     (default/onsen/packages and its layers'). A hand
 //     edit or a hand install stops the run here, naming each, before
 //     anything changes. Move it into the fork, or undo it, and run again.
 //  2. Rebase the fork onto upstream Quattro. A conflict stops the run; the
@@ -33,7 +34,8 @@
 //     and record them as the copy step 1 checks next time. A file replaced
 //     that matched neither the record nor the edition is kept under
 //     ~/.local/state/omarchy/onsen-replaced/ first.
-//     Then enable the declared services (default/onsen/services): after
+//     Then enable the declared services (default/onsen/services and the
+//     layers'): after
 //     the copy, so a unit the config ships is in place first.
 //
 // sudo is asked for once, up front, and kept fresh for the whole run, so a
@@ -44,6 +46,12 @@
 // middle of the run. A pending marker written before step 5 makes the next
 // run finish the rest of step 5 and step 6 first if a run dies after the
 // update, so the files migrations touched are not mistaken for hand edits.
+//
+// Every step reads the fork through this machine's composition (package
+// layers): its host, from /etc/hostname or --host, and its platform, from
+// omarchy-hw-platform. The lists add up across the layers, a file a layer
+// carries wins over the base's, and the packages are built from the
+// commit composed for this machine.
 //
 // Never omarchy-reinstall-configs: /etc/skel also carries a migration
 // marker for every shipped migration and the Hyprland toggles. Replaying it
@@ -66,6 +74,7 @@ import (
 	"github.com/lkingland/onsen/internal/channel"
 	"github.com/lkingland/onsen/internal/fork"
 	"github.com/lkingland/onsen/internal/identity"
+	"github.com/lkingland/onsen/internal/layers"
 	"github.com/lkingland/onsen/internal/packages"
 	"github.com/lkingland/onsen/internal/run"
 	"github.com/lkingland/onsen/internal/services"
@@ -96,6 +105,9 @@ type Config struct {
 	// ~/state/identity. Roots is the set; nil means identity.Roots.
 	Identity string
 	Roots    []identity.Root
+	// HostnameFile is /etc/hostname, which names this machine's host in the
+	// fork (onsen/hosts/<name>); Host, when set, names it instead.
+	HostnameFile, Host string
 }
 
 // Defaults is the configuration for this machine.
@@ -117,15 +129,13 @@ func Defaults(home, user string) Config {
 		Mirrorlist:     "/etc/pacman.d/mirrorlist",
 		QuattroInstall: "/usr/share/omarchy/install",
 		Identity:       filepath.Join(home, "state/identity"),
+		HostnameFile:   "/etc/hostname",
 	}
 }
 
 func (c Config) pending() string { return filepath.Join(c.State, "onsen-pending") }
 func (c Config) gold() string    { return filepath.Join(c.State, "onsen-gold.sha256") }
 func (c Config) record() string  { return filepath.Join(c.State, "onsen-built") }
-func (c Config) onsen(name string) string {
-	return filepath.Join(c.Fork, "default/onsen", name)
-}
 
 // Updater runs an update.
 type Updater struct {
@@ -141,6 +151,53 @@ type Updater struct {
 	Keepalive time.Duration
 
 	problems []string
+	// layers is this machine's composition of the fork's checkout, read
+	// by readLayers; every reader of the checkout goes through it.
+	layers         *layers.Stack
+	host, platform string
+}
+
+// readLayers reads this machine's layers from the fork's checkout: the host
+// from Host or /etc/hostname, the platform from omarchy-hw-platform. It
+// runs again after the rebase, which can change the checkout.
+func (u *Updater) readLayers(ctx context.Context) error {
+	if u.host == "" {
+		u.host = u.Host
+		if u.host == "" {
+			data, err := os.ReadFile(u.HostnameFile)
+			if err != nil {
+				return fmt.Errorf("which host this is: %w", err)
+			}
+			u.host = strings.TrimSpace(string(data))
+		}
+	}
+	if u.platform == "" {
+		p, err := Platform(ctx, u.Run)
+		if err != nil {
+			return err
+		}
+		u.platform = p
+	}
+	stack, err := layers.Open(u.Fork, u.host, u.platform)
+	if err != nil {
+		return fmt.Errorf("%s: %w", u.Fork, err)
+	}
+	u.layers = stack
+	return nil
+}
+
+// Platform is omarchy-hw-platform's name for this machine: x86, aarch64,
+// aarch64-apple. An update never takes it from anywhere else.
+func Platform(ctx context.Context, r run.Runner) (string, error) {
+	out, err := r.Output(ctx, run.Cmd{Name: "omarchy-hw-platform", Quiet: true})
+	if err != nil {
+		return "", fmt.Errorf("omarchy-hw-platform: %w", err)
+	}
+	p := strings.TrimSpace(out)
+	if p == "" {
+		return "", errors.New("omarchy-hw-platform named no platform")
+	}
+	return p, nil
 }
 
 // ExitCode ends the run with a status and no further message: what had to
@@ -166,15 +223,20 @@ func exists(path string) bool {
 }
 
 func (u *Updater) trees() (skel.Trees, error) {
-	ignore, err := skel.ReadIgnore(u.onsen("drift-ignore"))
+	ignore, err := skel.ReadIgnore(u.layers.Files("drift-ignore")...)
 	if err != nil {
 		return skel.Trees{}, err
 	}
-	return skel.Trees{Skel: u.Skel, Home: u.Home, Gold: u.gold(), Dirs: []string{".config", ".gnupg", ".ssh"}, Ignore: ignore, Fork: u.Fork}, nil
+	return skel.Trees{Skel: u.Skel, Home: u.Home, Gold: u.gold(), Dirs: []string{".config", ".gnupg", ".ssh"}, Ignore: ignore, Fork: u.layers.Path}, nil
 }
 
 func (u *Updater) declared() (*packages.Set, error) {
-	return packages.Read(u.onsen("packages"), filepath.Join(u.Fork, "install"), u.QuattroInstall)
+	lines, err := u.layers.Packages()
+	if err != nil {
+		return nil, err
+	}
+	// Quattro's install lists are upstream's, read from the base alone.
+	return packages.FromLines(lines, filepath.Join(u.Fork, "install"), u.QuattroInstall)
 }
 
 func (u *Updater) pacman() packages.Pacman { return packages.Pacman{Run: u.Run} }
@@ -186,8 +248,8 @@ func (u *Updater) fork() fork.Fork {
 func (u *Updater) channel() channel.Channel {
 	return channel.Channel{
 		Run: u.Run, Repo: u.RepoName, Conf: u.PacmanConf, Mirrorlist: u.Mirrorlist,
-		EdgeConf:       filepath.Join(u.Fork, "default/pacman/pacman-edge.conf"),
-		EdgeMirrorlist: filepath.Join(u.Fork, "default/pacman/mirrorlist-edge"),
+		EdgeConf:       u.layers.Path("default/pacman/pacman-edge.conf"),
+		EdgeMirrorlist: u.layers.Path("default/pacman/mirrorlist-edge"),
 		Say:            func(s string) { u.say("%s", s) },
 	}
 }
@@ -196,7 +258,8 @@ func (u *Updater) build() build.Build {
 	return build.Build{
 		Run: u.Run, Fork: u.fork(), PKGBUILDs: u.PKGBUILDs, Packages: []string{"omarchy-settings-dev", "omarchy-dev"},
 		Key: u.Key, RepoDir: u.RepoDir, RepoName: u.RepoName, Record: u.record(), User: u.User, Now: u.Now,
-		Say: func(s string) { u.say("%s", s) },
+		Say:  func(s string) { u.say("%s", s) },
+		Host: u.layers.Host.Name, Platform: u.layers.Platform,
 	}
 }
 
@@ -219,6 +282,10 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 	if !exists(filepath.Join(u.PKGBUILDs, "pkgbuilds/omarchy-dev/PKGBUILD")) {
 		return fmt.Errorf("no upstream PKGBUILDs at %s (clone omacom-io/omarchy-pkgs there)", u.PKGBUILDs)
 	}
+	if err := u.readLayers(ctx); err != nil {
+		return err
+	}
+	u.say("This is %s on %s: %s.", u.layers.Host.Name, u.layers.Platform, strings.Join(u.layers.Names(), ", "))
 
 	if !check {
 		unlock, err := u.lock()
@@ -283,10 +350,16 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 	if err != nil {
 		return err
 	}
+	// onsen installs itself again first: a host file a newer onsen
+	// writes may not read with this build, and the new build reads the
+	// layers from scratch at its own start.
 	if u.Self != nil {
 		if err := u.Self.Update(ctx, u, commit); err != nil {
 			return err
 		}
+	}
+	if err := u.readLayers(ctx); err != nil {
+		return err
 	}
 
 	// --- 3. Build and publish ---
@@ -692,7 +765,7 @@ func (u *Updater) starterLeftovers(ctx context.Context, set *packages.Set) error
 		if !ok || rel == "" || strings.HasSuffix(rel, "/") {
 			continue
 		}
-		if exists(filepath.Join(u.Fork, "config/nvim", rel)) {
+		if exists(u.layers.Path(filepath.Join("config/nvim", rel))) {
 			continue
 		}
 		path := filepath.Join(live, rel)
@@ -715,7 +788,7 @@ func (u *Updater) starterLeftovers(ctx context.Context, set *packages.Set) error
 	}
 	sort.Slice(dirs, func(i, j int) bool { return len(dirs[i]) > len(dirs[j]) })
 	for _, d := range dirs {
-		if exists(filepath.Join(u.Fork, "config/nvim", d)) {
+		if exists(u.layers.Path(filepath.Join("config/nvim", d))) {
 			continue
 		}
 		if entries, err := os.ReadDir(filepath.Join(live, d)); err == nil && len(entries) == 0 {
@@ -816,7 +889,7 @@ func (u *Updater) finish(ctx context.Context) error {
 	if err := u.pacman().Install(ctx, set); err != nil {
 		u.problem(fmt.Errorf("declared packages: %w", err))
 	}
-	svcs, err := services.Read(u.onsen("services"))
+	svcs, err := services.Read(u.layers.Files("services")...)
 	if err != nil {
 		return err
 	}
@@ -839,7 +912,10 @@ func (u *Updater) finish(ctx context.Context) error {
 // Diff is what onsen diff shows: every file the edition ships whose live
 // copy differs, the drift-ignore list included, and the local files below
 // an ignored path.
-func (u *Updater) Diff() ([]skel.Entry, error) {
+func (u *Updater) Diff(ctx context.Context) ([]skel.Entry, error) {
+	if err := u.readLayers(ctx); err != nil {
+		return nil, err
+	}
 	trees, err := u.trees()
 	if err != nil {
 		return nil, err

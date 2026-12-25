@@ -15,6 +15,7 @@ import (
 	"time"
 
 	"github.com/lkingland/onsen/internal/fork"
+	"github.com/lkingland/onsen/internal/layers"
 	"github.com/lkingland/onsen/internal/run"
 )
 
@@ -31,6 +32,9 @@ type Build struct {
 	User      string   // owns RepoDir
 	Now       func() time.Time
 	Say       func(string)
+	// Host and Platform are the machine the build is for: the packages are
+	// built from its composition of the fork (package layers).
+	Host, Platform string
 }
 
 // pkgbuild is the PKGBUILD for one of our packages.
@@ -38,8 +42,10 @@ func (b Build) pkgbuild(pkg string) string {
 	return filepath.Join(b.PKGBUILDs, "pkgbuilds", pkg, "PKGBUILD")
 }
 
-// SourceID names what a build is made from: the fork's tree at commit and
-// the PKGBUILDs' tree.
+// SourceID names what a build is made from: the fork's tree at commit, the
+// PKGBUILDs' tree, and the machine it is composed for, as one word, since
+// the record is split on spaces. A different host or platform on the same
+// commit builds again.
 func (b Build) SourceID(ctx context.Context, commit string) (string, error) {
 	fork, err := b.Fork.Tree(ctx, commit)
 	if err != nil {
@@ -49,7 +55,7 @@ func (b Build) SourceID(ctx context.Context, commit string) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	return fork + "+" + strings.TrimSpace(out), nil
+	return fork + "+" + strings.TrimSpace(out) + "+" + b.Host + "@" + b.Platform, nil
 }
 
 // Published is the version the record says was last published, and the
@@ -177,11 +183,12 @@ func (b Build) Publish(ctx context.Context, commit string) (string, error) {
 	if err := os.Mkdir(src, 0o755); err != nil {
 		return "", err
 	}
-	tarFile := filepath.Join(work, "src.tar")
-	if err := b.Fork.Archive(ctx, commit, tarFile); err != nil {
+	// The machine's composition of the commit: what the packages ship.
+	stack, err := Unpack(ctx, b.Run, b.Fork, commit, b.Host, b.Platform, src)
+	if err != nil {
 		return "", err
 	}
-	if err := b.Run.Run(ctx, run.C("tar", "-x", "-f", tarFile, "-C", src)); err != nil {
+	if err := stack.Materialize(); err != nil {
 		return "", err
 	}
 
@@ -231,6 +238,27 @@ func (b Build) Publish(ctx context.Context, commit string) (string, error) {
 		return "", err
 	}
 	return version, nil
+}
+
+// Unpack writes commit's tree into dir, an empty directory, and gives the
+// stack of host on platform over it, read from the commit's own host file
+// and layers, never a working copy's. Materialize on the stack composes
+// the tree the packages are built from; onsen compose --out writes the
+// same, so what it shows is what ships.
+func Unpack(ctx context.Context, r run.Runner, f fork.Fork, commit, host, platform, dir string) (*layers.Stack, error) {
+	tarFile, err := os.CreateTemp("", "onsen-src.*.tar")
+	if err != nil {
+		return nil, err
+	}
+	tarFile.Close()
+	defer os.Remove(tarFile.Name())
+	if err := f.Archive(ctx, commit, tarFile.Name()); err != nil {
+		return nil, err
+	}
+	if err := r.Run(ctx, run.C("tar", "-x", "-f", tarFile.Name(), "-C", dir)); err != nil {
+		return nil, err
+	}
+	return layers.Open(dir, host, platform)
 }
 
 var pkgrel = regexp.MustCompile(`(?m)^pkgrel=.*$`)

@@ -107,7 +107,7 @@ With no command it shows the machine's status.`,
 }
 
 // defaults is the configuration for this machine, from flags.
-func defaults(fork, pkgbuilds string) (update.Config, error) {
+func defaults(fork, pkgbuilds, host string) (update.Config, error) {
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return update.Config{}, err
@@ -123,6 +123,7 @@ func defaults(fork, pkgbuilds string) (update.Config, error) {
 	if pkgbuilds != "" {
 		cfg.PKGBUILDs = pkgbuilds
 	}
+	cfg.Host = host
 	return cfg, nil
 }
 
@@ -141,7 +142,7 @@ winning. --capture does the live-to-copy half now, for a backup before a
 rebuild.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := defaults("", "")
+			cfg, err := defaults("", "", "")
 			if err != nil {
 				return err
 			}
@@ -180,12 +181,14 @@ rebuild.`,
 
 func diffCmd(stdout io.Writer) *cobra.Command {
 	var ignoredOnly, names bool
+	var host string
 	cmd := &cobra.Command{
 		Use:   "diff",
 		Short: "Show how the live config differs from what the edition ships",
 		Long: `Show, as unified diffs, every file the edition ships into ~/.config,
 ~/.gnupg, and ~/.ssh whose live copy differs from the edition's, and name
-every local file below a path on default/onsen/drift-ignore.
+every local file below a path on the drift-ignore lists
+(default/onsen/drift-ignore and the machine's layers').
 
 The drift check (onsen update --check) stops on a managed file that was
 edited, but never looks at an ignored one: those are files an app rewrites
@@ -193,12 +196,12 @@ itself, so they drift silently and are lost at a rebuild. This shows that
 drift too, so a change worth keeping can be carried into the fork by hand.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := defaults("", "")
+			cfg, err := defaults("", "", host)
 			if err != nil {
 				return err
 			}
 			u := &update.Updater{Config: cfg, Run: system, Out: stdout, Err: cmd.ErrOrStderr()}
-			entries, err := u.Diff()
+			entries, err := u.Diff(cmd.Context())
 			if err != nil {
 				return err
 			}
@@ -241,12 +244,20 @@ drift too, so a change worth keeping can be carried into the fork by hand.`,
 	}
 	cmd.Flags().BoolVar(&ignoredOnly, "ignored", false, "only the files drift-ignore covers")
 	cmd.Flags().BoolVar(&names, "names", false, "name the files without the diffs")
+	cmd.Flags().StringVar(&host, hostFlag, "", hostUsage)
 	return cmd
 }
 
+// The --host flag names the machine's host in the fork (onsen/hosts/<name>)
+// in place of /etc/hostname.
+const (
+	hostFlag  = "host"
+	hostUsage = "the host in the fork to compose (default: /etc/hostname)"
+)
+
 func updateCmd(stdout io.Writer) *cobra.Command {
 	var check bool
-	var fork, pkgbuilds string
+	var fork, pkgbuilds, host string
 	cmd := &cobra.Command{
 		Use:   "update",
 		Short: "Bring this machine fully up to date",
@@ -273,7 +284,7 @@ up front, and kept fresh for the whole run.
 --check runs step 1 only and reports the fork's state.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := defaults(fork, pkgbuilds)
+			cfg, err := defaults(fork, pkgbuilds, host)
 			if err != nil {
 				return err
 			}
@@ -298,6 +309,7 @@ up front, and kept fresh for the whole run.
 	cmd.Flags().BoolVar(&check, "check", false, "check for drift and report the fork's state; change nothing")
 	cmd.Flags().StringVar(&fork, "fork", "", "the fork's checkout (default ~/src/kingland.io/onsen)")
 	cmd.Flags().StringVar(&pkgbuilds, "pkgbuilds", "", "upstream's omarchy-pkgs checkout (default ~/src/kingland.io/omarchy-pkgs)")
+	cmd.Flags().StringVar(&host, hostFlag, "", hostUsage)
 	return cmd
 }
 

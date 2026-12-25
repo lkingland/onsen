@@ -1,5 +1,5 @@
 // Package packages keeps this machine's packages to the declared set in
-// default/onsen/packages.
+// default/onsen/packages and the machine's layers' lists (package layers).
 //
 // The declared set is that list plus the edition's own two packages. A line
 // is a repository package, "aur:<name>" for one built from the AUR with yay,
@@ -68,8 +68,15 @@ func Read(list string, installDirs ...string) (*Set, error) {
 	if err != nil {
 		return nil, err
 	}
+	return FromLines(Names(string(data)), installDirs...)
+}
+
+// FromLines is the declared set of the package lines given (the first
+// word of each, as Names gives them; the composition gives a machine's)
+// and Quattro's lists from each of installDirs that has them.
+func FromLines(lines []string, installDirs ...string) (*Set, error) {
 	s := &Set{}
-	for _, name := range Names(string(data)) {
+	for _, name := range lines {
 		switch {
 		case strings.HasPrefix(name, "-"):
 			s.Remove = append(s.Remove, strings.TrimPrefix(name, "-"))

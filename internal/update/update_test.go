@@ -6,6 +6,7 @@ import (
 	"errors"
 	"os"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 	"time"
@@ -35,6 +36,7 @@ type machine struct {
 	offBook    bool              // the working copy is not on master
 	behind     int               // new upstream commits
 	conflict   bool              // the rebase conflicts
+	rebased    func()            // what the rebase does to the checkout
 	failQqe    bool              // pacman -Qqe crashes
 	starter    []string          // pacman -Qlq omarchy-nvim
 	pkgsHead   string            // the PKGBUILDs' HEAD; the pull moves it to pkgsPulled
@@ -66,6 +68,11 @@ type machine struct {
 	atReboot            struct{ pending, gold bool }
 }
 
+// baseList is the base's list name in the fork: default/onsen/<name>.
+func baseList(cfg Config, name string) string {
+	return filepath.Join(cfg.Fork, "default/onsen", name)
+}
+
 func write(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -88,6 +95,7 @@ func newMachine(t *testing.T) *machine {
 	cfg.Mirrorlist = filepath.Join(root, "mirrorlist")
 	cfg.QuattroInstall = filepath.Join(root, "usr/install")
 	cfg.Identity = filepath.Join(home, "state/identity")
+	cfg.HostnameFile = filepath.Join(root, "etc/hostname")
 	// The machine's identity, as root would see it, under the temp root.
 	cfg.Roots = []identity.Root{
 		{Path: filepath.Join(root, "var/lib/tailscale/tailscaled.state"), Mode: 0o600},
@@ -103,11 +111,13 @@ func newMachine(t *testing.T) *machine {
 		enabled:  map[string]bool{"system pcscd.socket": true, "user syncthing.service": true},
 	}
 
-	// The fork.
+	// The fork, and this machine in it: the host box, with no layers.
+	write(t, cfg.HostnameFile, "box\n")
 	write(t, filepath.Join(cfg.Fork, ".jj/repo"), "")
-	write(t, cfg.onsen("packages"), "neovim\nnnn\naur:bat-extras\n-omarchy-nvim\n")
-	write(t, cfg.onsen("services"), "system pcscd.socket\nuser syncthing.service\n")
-	write(t, cfg.onsen("drift-ignore"), ".config/tmux/session-order\n")
+	write(t, filepath.Join(cfg.Fork, "onsen/hosts/box/host"), "lead\n")
+	write(t, baseList(cfg, "packages"), "neovim\nnnn\naur:bat-extras\n-omarchy-nvim\n")
+	write(t, baseList(cfg, "services"), "system pcscd.socket\nuser syncthing.service\n")
+	write(t, baseList(cfg, "drift-ignore"), ".config/tmux/session-order\n")
 	write(t, filepath.Join(cfg.Fork, "install/omarchy-base.packages"), "hyprland\nomarchy-nvim\n")
 	// The installed copy of Quattro's lists, which can be newer or older
 	// than the checkout's (review finding #7 on Hamr#762-3).
@@ -122,7 +132,7 @@ func newMachine(t *testing.T) *machine {
 	write(t, cfg.PacmanConf, channel.Reorder(stockConf, "onsen"))
 	write(t, cfg.Mirrorlist, "Server = edge\n")
 	write(t, filepath.Join(cfg.RepoDir, "onsen.db"), "db")
-	write(t, cfg.record(), "tree+pkgtree c0ffee012345 "+version+"\n")
+	write(t, cfg.record(), "tree+pkgtree+box@x86 c0ffee012345 "+version+"\n")
 
 	// The edition's config, synced once.
 	write(t, filepath.Join(cfg.Skel, ".config/tmux/tmux.conf"), "edition\n")
@@ -142,12 +152,14 @@ func newMachine(t *testing.T) *machine {
 	return m
 }
 
+// updater is an Updater for the machine, its layers read, as Update and
+// Diff read them first.
 func (m *machine) updater() *Updater {
-	return &Updater{
-		Config: m.cfg, Run: m.f, Out: &bytes.Buffer{}, Err: &bytes.Buffer{},
-		Now:    func() time.Time { return time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC) },
-		Getenv: func(string) string { return "" },
+	u := m.unread()
+	if err := u.readLayers(context.Background()); err != nil {
+		m.t.Fatal(err)
 	}
+	return u
 }
 
 func (m *machine) exists(path string) bool {
@@ -159,6 +171,8 @@ func (m *machine) handle(c run.Cmd) (string, error) {
 	line := c.String()
 	a := c.Args
 	switch {
+	case line == "omarchy-hw-platform":
+		return "x86\n", nil
 	// The fork.
 	case line == "git -C "+m.cfg.Fork+" status --porcelain":
 		return m.dirty, nil
@@ -195,6 +209,9 @@ func (m *machine) handle(c run.Cmd) (string, error) {
 		return strings.Repeat("x\n", m.behind), nil
 	case strings.Contains(line, " rebase -b master -d quattro@upstream"):
 		m.behind = 0
+		if m.rebased != nil {
+			m.rebased()
+		}
 		return "", nil
 	case strings.Contains(line, "log -r master -n 1"):
 		return commit, nil
@@ -384,8 +401,17 @@ func (m *machine) pacmanChange(a []string) error {
 	return nil
 }
 
+// unread is an Updater for the machine that has not read its layers yet.
+func (m *machine) unread() *Updater {
+	return &Updater{
+		Config: m.cfg, Run: m.f, Out: &bytes.Buffer{}, Err: &bytes.Buffer{},
+		Now:    func() time.Time { return time.Date(2026, 10, 13, 12, 0, 0, 0, time.UTC) },
+		Getenv: func(string) string { return "" },
+	}
+}
+
 func (m *machine) update(check bool) (*Updater, error) {
-	u := m.updater()
+	u := m.unread()
 	return u, u.Update(context.Background(), check)
 }
 
@@ -788,7 +814,7 @@ func TestStarterLeftoversNeverThroughALink(t *testing.T) {
 
 func TestStarterLeftoversOnlyWhenRemovalDeclared(t *testing.T) {
 	m := newMachine(t)
-	write(t, m.cfg.onsen("packages"), "neovim\nnnn\naur:bat-extras\n")
+	write(t, baseList(m.cfg, "packages"), "neovim\nnnn\naur:bat-extras\n")
 	m.pkgs["omarchy-nvim"] = true
 	starter := filepath.Join(m.cfg.Skel, ".config/nvim")
 	write(t, filepath.Join(starter, "lua/config/lazy.lua"), "starter\n")
@@ -1300,5 +1326,184 @@ func TestNoDirectPacmanTransactions(t *testing.T) {
 	}
 	if m.f.Index("omarchy-update-pacman -R") < 0 {
 		t.Fatalf("Remove did not use omarchy-update-pacman: %q", m.f.Matching("omarchy-update-pacman"))
+	}
+}
+
+// A host layer that overrides a config file and adds a package, a service,
+// a drift-ignore line and a pacman template: every reader of the checkout
+// sees the layered result.
+func TestHostLayerReachesEveryReader(t *testing.T) {
+	m := newMachine(t)
+	layer := filepath.Join(m.cfg.Fork, "onsen/hosts/box")
+	write(t, filepath.Join(layer, "packages"), "rustup\n")
+	write(t, filepath.Join(layer, "services"), "user box.service\n")
+	write(t, filepath.Join(layer, "drift-ignore"), ".config/tmux/box-*\n")
+	write(t, filepath.Join(layer, "tree/config/tmux/tmux.conf"), "box's\n")
+	write(t, filepath.Join(layer, "tree/default/pacman/pacman-edge.conf"), stockConf)
+	write(t, filepath.Join(layer, "tree/default/pacman/mirrorlist-edge"), "Server = box\n")
+	u := m.updater()
+
+	// The declared set and the services.
+	set, err := u.declared()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(set.Repo, []string{"neovim", "nnn", "rustup"}) {
+		t.Errorf("declared %q", set.Repo)
+	}
+	m.pkgs["rustup"] = true
+	if _, err := m.update(false); err != nil {
+		t.Fatal(err)
+	}
+	if m.f.Index("systemctl --user enable --now box.service") < 0 {
+		t.Errorf("box.service not enabled: %q", m.f.Lines())
+	}
+
+	// skel's lookup: the live file edited to the layer's copy is on its
+	// way in, not drift; and the ignore list carries the layer's line.
+	write(t, filepath.Join(m.cfg.Home, ".config/tmux/tmux.conf"), "box's\n")
+	write(t, filepath.Join(m.cfg.Home, ".config/tmux/box-state"), "the app's\n")
+	u = m.updater()
+	if err := u.drift(context.Background()); err != nil {
+		t.Fatalf("drift: %v\n%s", err, errs(u))
+	}
+
+	// The pacman template.
+	write(t, m.cfg.PacmanConf, "[options]\n\n[core]\nInclude = x\n")
+	u = m.updater()
+	if err := u.channel().Switch(context.Background()); err != nil {
+		t.Fatal(err)
+	}
+	want := "sudo install -m 0644 " + filepath.Join(layer, "tree/default/pacman/pacman-edge.conf") + " " + m.cfg.PacmanConf
+	if m.f.Index(want) < 0 {
+		t.Errorf("the edge template is not the layer's: %q", m.f.Matching("sudo install"))
+	}
+	want = "sudo install -m 0644 " + filepath.Join(layer, "tree/default/pacman/mirrorlist-edge") + " " + m.cfg.Mirrorlist
+	if m.f.Index(want) < 0 {
+		t.Errorf("the edge mirrorlist is not the layer's: %q", m.f.Matching("sudo install"))
+	}
+
+	// onsen diff reads the same composition: the layer's ignore line
+	// covers its file.
+	entries, err := m.unread().Diff(context.Background())
+	if err != nil {
+		t.Fatal(err)
+	}
+	var ignored bool
+	for _, e := range entries {
+		if e.Rel == ".config/tmux/box-state" {
+			ignored = e.Ignored
+		}
+	}
+	if !ignored {
+		t.Errorf("box-state is not under the layer's ignore line: %+v", entries)
+	}
+}
+
+// The update says which machine it is composing, check or not.
+func TestUpdateSaysWhoItIs(t *testing.T) {
+	m := newMachine(t)
+	write(t, filepath.Join(m.cfg.Fork, "onsen/features/dev/about"), "Compilers.\n")
+	write(t, filepath.Join(m.cfg.Fork, "onsen/hosts/box/host"), "lead\nfeature dev\n")
+	u, err := m.update(true)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out(u), "==> This is box on x86: base, platforms/x86, features/dev, hosts/box.\n") {
+		t.Errorf("no identity line:\n%s", out(u))
+	}
+	// --host names another host the fork has; one it lacks stops the run
+	// before anything is checked.
+	m.cfg.Host = "nimbus"
+	u, err = m.update(true)
+	if err == nil || !strings.Contains(err.Error(), "onsen/hosts/nimbus") {
+		t.Fatalf("an unknown host: %v", err)
+	}
+	if strings.Contains(out(u), "Checking") {
+		t.Errorf("checked an unknown host:\n%s", out(u))
+	}
+}
+
+// A file or directory the machine's layers ship under config/nvim is the
+// edition's, as one the base ships is: the starter's copy is not a
+// leftover to remove.
+func TestStarterLeftoversKeepWhatALayerShips(t *testing.T) {
+	m := newMachine(t)
+	starter := filepath.Join(m.cfg.Skel, ".config/nvim")
+	live := filepath.Join(m.cfg.Home, ".config/nvim")
+	for _, rel := range []string{"lua/plugins/box.lua", "after/starter.lua"} {
+		write(t, filepath.Join(starter, rel), "starter\n")
+		write(t, filepath.Join(live, rel), "starter\n")
+		m.starter = append(m.starter, filepath.Join(starter, rel))
+	}
+	tree := filepath.Join(m.cfg.Fork, "onsen/hosts/box/tree/config/nvim")
+	write(t, filepath.Join(tree, "lua/plugins/box.lua"), "box's\n")
+	write(t, filepath.Join(tree, "after/box.lua"), "box's\n")
+	m.pkgs["omarchy-nvim"] = true
+	u := m.updater()
+	set, err := u.declared()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := u.starterLeftovers(context.Background(), set); err != nil {
+		t.Fatal(err)
+	}
+	for rel, want := range map[string]bool{"lua/plugins/box.lua": true, "after/starter.lua": false, "after": true} {
+		if got := m.exists(filepath.Join(live, rel)); got != want {
+			t.Errorf("%s: exists %v, want %v", rel, got, want)
+		}
+	}
+}
+
+// The rebase can change the host file; what follows it reads the
+// machine's layers again.
+func TestLayersReadAgainAfterTheRebase(t *testing.T) {
+	m := newMachine(t)
+	m.behind = 1
+	m.rebased = func() {
+		write(t, filepath.Join(m.cfg.Fork, "onsen/features/dev/about"), "Compilers.\n")
+		write(t, filepath.Join(m.cfg.Fork, "onsen/features/dev/services"), "user dev.service\n")
+		write(t, filepath.Join(m.cfg.Fork, "onsen/hosts/box/host"), "lead\nfeature dev\n")
+	}
+	if _, err := m.update(false); err != nil {
+		t.Fatal(err)
+	}
+	if m.f.Index("systemctl --user enable --now dev.service") < 0 {
+		t.Errorf("dev.service not enabled: %q", m.f.Matching("systemctl"))
+	}
+}
+
+// onsen installs itself again before it reads the layers after the rebase:
+// a host file a newer onsen writes may not read with the build running
+// now, and the new build reads them again at its own start.
+func TestSelfUpdateBeforeTheLayersAreReadAgain(t *testing.T) {
+	m := newMachine(t)
+	m.behind = 1
+	m.rebased = func() {
+		write(t, filepath.Join(m.cfg.Fork, "onsen/hosts/box/host"), "lead\nfollow cumulus\n")
+	}
+	var reexec bool
+	u := m.updater()
+	u.Self = &Self{Current: "old", Reexec: func(string, string) error {
+		reexec = true
+		return errors.New("stop here")
+	}}
+	inner := m.f.Handle
+	m.f.Handle = func(cmd run.Cmd) (string, error) {
+		switch {
+		case strings.Contains(cmd.String(), "ls-tree "+commit+" -- go.mod go.sum cmd internal"):
+			return "100644 blob aaa\tgo.mod\n", nil
+		case cmd.Name == "go" && cmd.Args[0] == "build":
+			return "", os.WriteFile(cmd.Args[2], []byte("new build"), 0o755)
+		case strings.HasSuffix(cmd.Name, "/onsen") && cmd.Args[0] == "--help":
+			return "usage", nil
+		case cmd.String() == "go list -f {{.Target}} ./cmd/onsen":
+			return filepath.Join(t.TempDir(), "onsen") + "\n", nil
+		}
+		return inner(cmd)
+	}
+	err := u.Update(context.Background(), false)
+	if !reexec {
+		t.Fatalf("onsen did not install itself again before reading the new host file: %v\n%s", err, out(u))
 	}
 }
