@@ -50,11 +50,11 @@
 To run the edition as it is:
 
 1. Install stock Omarchy Quattro.
-2. Install `pcsclite`, `ccid`, `jujutsu` and `go`, and enable `pcscd.socket`.
-3. Clone this repo, `go install ./cmd/onsen`, and run `onsen update`.
+2. On the lead, make the machine's host file and push it: `onsen host new <name>`.
+3. With the YubiKey inserted, download `bootstrap.sh` from this repo and run it. It ends with the first `onsen update`.
 4. Reboot when it offers, then run `onsen update` once more. The second run finds no drift.
 
-The full bootstrap, including the YubiKey prerequisites, is under [In depth](#in-depth).
+What the script does, step by step, is under [Bringing a machine onto the edition](#bringing-a-machine-onto-the-edition).
 
 ---
 
@@ -121,16 +121,27 @@ onsen/hosts/<name>/{host,packages,services,drift-ignore,tree/}
 
 ### Bringing a machine onto the edition
 
-To bring a fresh install of stock Quattro onto the edition:
-1. Install `pcsclite`, `ccid`, `jujutsu`, and `go`; enable `pcscd.socket`.
-2. Copy `bin/omarchy-hw-platform` from the checkout into `~/.local/bin`. Stock 4.0.4 ships none, and `onsen` asks it for the platform at the start of every run, the first included, before the fork's package provides it.
-3. Build and enable smartsocket from its own repo (`make install enable`), which provides `pinentry-smart`.
-4. Import the signing key's public half (`curl -s https://github.com/lkingland.gpg | gpg --import`; the card has no key URL).
-5. Clone this repo colocated as `~/src/kingland.io/onsen` (`jj git clone --colocate`, then add the `upstream` remote), and upstream's `omarchy-pkgs` beside it.
-6. In the checkout, `go install ./cmd/onsen` and run `~/go/bin/onsen update`. The PATH line that finds `~/go/bin` ships with that first run and takes effect at the next login.
-7. Accept the reboot it offers and run it once more; the second run should find no drift.
+First make the machine's host file, on the lead (`onsen host new <name>`), and push it. Then, on a fresh install of stock Quattro with that hostname, with the YubiKey inserted:
 
-A machine being rebuilt first copies its `~/state` (and the other home folders) back from cumulus, so that `onsen update` restores its identity before it enables tailscale and Syncthing. A new machine has no directory under `~/state/identity`, so its first run restores nothing and its second captures its identity.
+```
+curl -fsSLO https://raw.githubusercontent.com/lkingland/onsen/master/bootstrap.sh
+bash bootstrap.sh
+```
+
+It does the following, on x86 and ARM alike. A step already done is skipped, so it can be run again:
+1. Installs `pcsclite`, `ccid`, `jujutsu`, and `go`; enables `pcscd.socket`.
+2. Imports the signing key's public half from GitHub (the card has no key URL). The script names the key by its full fingerprint.
+3. Builds and enables smartsocket from its own repo, which provides `pinentry-smart`.
+4. Clones this repo colocated as `~/src/kingland.io/onsen`, with the `upstream` remote, and upstream's `omarchy-pkgs` beside it.
+5. Installs `onsen` and runs the first `onsen update`. The PATH line that finds `~/go/bin` ships with that first run and takes effect at the next login.
+
+It builds nothing from smartsocket's checkout or this one unless the commit is signed by that key and the checkout is unchanged, and it checks this one on every run. `--no-update` stops before the first update, so `onsen update --check` can show first what it would do. The script stops, before installing anything, when no card answers.
+
+Stock 4.0.4 ships no `omarchy-hw-platform`, which `onsen` asks for the platform before the fork's package provides it. There the script stops after cloning and prints the command that copies the edition's into `~/.local/bin`. Remove the copy after the first update.
+
+Accept the reboot the update offers and run it once more; the second run should find no drift.
+
+A machine being rebuilt first copies its `~/state` (and the other home folders) back from cumulus, so that `onsen update` restores its identity before it enables tailscale and Syncthing. `bootstrap.sh` says so, and waits, when that directory is not there. A new machine has no directory under `~/state/identity`, so its first run restores nothing and its second captures its identity.
 
 ### System
 
