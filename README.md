@@ -158,7 +158,7 @@ Keys, input, and gestures sit in the user override files stock provides, `config
 - **Trackpad.** Natural scroll, two-finger click, scroll factor 0.4, drag-lock in libinput's timeout mode, and tap-and-drag. A trackpad swipe keeps going past the end workspaces.
 - **Borders and gaps.** Outer gap 5 (the LG TVs clip their edges), inner gap 3, no border and no rounding. The 6 px seam is what lets a drag on it resize, and Super + Ctrl + a left-drag resizes from anywhere in a window.
 - **Display.** The desk is a 42" 4K at scale 1.25, and GDK scale stays 2. `config/hypr/monitors.lua` alone sets every monitor (`omarchy_monitor_panel_settings = false`, upstream's switch): the LG TVs report the same make, model and serial, so the top bar's monitor panel can't tell them apart, and the connector in that file is the only stable handle. A panel change lasts until Hyprland reloads.
-- Files: `default/hypr/bindings/tiling.lua`, `default/hypr/bindings/utilities.lua`, `default/hypr/input.lua`, `default/hypr/looknfeel.lua`, `config/hypr/monitors.lua`.
+- Files: `default/hypr/bindings/tiling.lua`, `default/hypr/bindings/utilities.lua`, `default/hypr/input.lua`, `default/hypr/looknfeel.lua`, `onsen/hosts/aurora/tree/config/hypr/monitors.lua`.
 
 **The bar.** It sits on the bottom edge and overlays, so it never reserves a strip and showing or hiding it never moves tiled windows.
 - Each bar shows its own monitor's workspaces, numbered 1-10. That is upstream's widget now; the fork patched it until upstream gave every monitor its own workspaces.
@@ -167,7 +167,7 @@ Keys, input, and gestures sit in the user override files stock provides, `config
 - Super+Shift+Space shows or hides it, and upstream keeps that choice across login. When it is shown it may cover tmux.
 - Files: `config/omarchy/shell.json`, `shell/plugins/bar/Bar.qml` (the `overlay` property).
 
-**JetKVM.** The KVM's screen on the second DisplayPort output is a 1080p monitor at scale 1, placed to the left like any later output and matched by description (`config/hypr/monitors.lua`). Its absolute pointer is narrowed to that screen's share of the layout by a libinput calibration matrix (`etc/udev/rules.d/71-onsen-jetkvm-pointer.rules`), since Hyprland binds only tablets and touchscreens to an output. On its keyboard left Alt is Super (`config/hypr/input.lua`), because a Mac client keeps Command for itself.
+**JetKVM.** The KVM's screen on the second DisplayPort output is a 1080p monitor at scale 1, placed to the left like any later output and matched by description (`onsen/hosts/aurora/tree/config/hypr/monitors.lua`). Its absolute pointer is narrowed to that screen's share of the layout by a libinput calibration matrix (`etc/udev/rules.d/71-onsen-jetkvm-pointer.rules`), since Hyprland binds only tablets and touchscreens to an output. On its keyboard left Alt is Super (`config/hypr/input.lua`), because a Mac client keeps Command for itself.
 
 **reSpeaker XVF3800.** The 4-mic array at the desk is the agents' audio channel. The logged-in desktop user can reach its USB control interface without sudo (`etc/udev/rules.d/62-onsen-respeaker-xvf3800.rules`, uaccess). That grant also covers the device's settings writes and firmware update. Migration `1798034584` retires the hand-made copy installed on 2026-12-23. The record is in the wiki, Present/I12E/ReSpeaker-XVF3800.
 
