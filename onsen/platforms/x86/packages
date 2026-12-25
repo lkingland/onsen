@@ -13,3 +13,9 @@ linux-omarchy
 linux-omarchy-headers
 linux-firmware
 limine
+
+# --- The base's lines with no aarch64 build -------------------------------------
+# Every workstation would get these, but they have no aarch64 build (the
+# wiki's Onsen-Package-Audit), so they are the base's on x86.
+veracrypt            # on a Mac, cryptsetup --type tcrypt opens the same volumes
+nvtop                # a GPU monitor; it sees no Apple GPU anyway

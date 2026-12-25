@@ -66,9 +66,6 @@ nmap                 # port and host discovery (same)
 tcpdump              # packet capture (same)
 traceroute           # path diagnostics (same)
 
-# --- Secrets ---------------------------------------------------------------------------------
-veracrypt
-
 # --- Desktop apps -----------------------------------------------------------------------------------
 ghostty              # a terminal the edition keeps; config/ghostty is its config
 owe-lockfeed         # OWE's lock-screen live wallpaper; Omarchy migration 1789764927 installs it beside owe, but upstream's base list names only owe
@@ -78,7 +75,6 @@ dust
 duf
 tree
 strace
-nvtop
 usbutils
 dmidecode
 gptfdisk

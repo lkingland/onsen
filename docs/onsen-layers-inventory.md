@@ -344,7 +344,7 @@ Carry: (1) the edit is for every workstation and stays in base; (2) a file of th
 | `aur:nak-bin` | hamr | The nostr CLI: the fleet's messaging plane. |
 | `bitwarden` | apps | Named in the plan's `apps`. |
 | `bitwarden-cli` | dev | config/bash/tools reads its tokens through bw. |
-| `veracrypt` | base, packages.x86 | Opens the operator's encrypted volumes on any desk, but it has no aarch64 build (audit). On a Mac, `cryptsetup --type tcrypt` opens the same volumes. |
+| `veracrypt` | base, packages.x86 (in phase 2, `platforms/x86`: the base has no x86 list of its own) | Opens the operator's encrypted volumes on any desk, but it has no aarch64 build (audit). On a Mac, `cryptsetup --type tcrypt` opens the same volumes. |
 | `protonmail-bridge-core` | hamr | Mail for hamr-mail. |
 | `python-pytorch-opt-rocm` | hosts/aurora | hamr-detect on the 7900 XT. The ROCm build is this GPU's, and hamr-detect runs only on aurora. |
 | `python-torchvision` | hosts/aurora | Goes with the ROCm PyTorch above. |
@@ -379,7 +379,7 @@ Carry: (1) the edit is for every workstation and stays in base; (2) a file of th
 | `duf` | base | Small tools. |
 | `tree` | base | Small tools. |
 | `strace` | base | Diagnostics. |
-| `nvtop` | base, packages.x86 | A GPU monitor with no aarch64 build. It sees no Apple GPU anyway. |
+| `nvtop` | base, packages.x86 (in phase 2, `platforms/x86`: the base has no x86 list of its own) | A GPU monitor with no aarch64 build. It sees no Apple GPU anyway. |
 | `usbutils` | base | Diagnostics. |
 | `dmidecode` | base | Diagnostics. |
 | `gptfdisk` | base | Disk tools. |
