@@ -179,7 +179,7 @@ func (u *Updater) readLayers(ctx context.Context) error {
 	}
 	stack, err := layers.Open(u.Fork, u.host, u.platform)
 	if err != nil {
-		return fmt.Errorf("%s: %w", u.Fork, err)
+		return fmt.Errorf("%s: %w", u.Fork, missingHost(err))
 	}
 	u.layers = stack
 	return nil

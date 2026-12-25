@@ -78,3 +78,41 @@ func TestIdentityFlags(t *testing.T) {
 		t.Error("something was written")
 	}
 }
+
+// host new's flags reach the command: with --no-commit it runs no program,
+// so the whole command runs here, on a fork whose lead is this machine.
+func TestHostNew(t *testing.T) {
+	name, err := os.ReadFile("/etc/hostname")
+	if err != nil {
+		t.Skip(err)
+	}
+	fork := t.TempDir()
+	t.Setenv("HOME", t.TempDir())
+	for rel, body := range map[string]string{
+		"onsen/hosts/" + strings.TrimSpace(string(name)) + "/host": "lead\n",
+		"onsen/features/a/about":                                   "A.\n",
+		"onsen/features/b/about":                                   "B.\n",
+		"default/onsen/packages":                                   "",
+		"default/onsen/services":                                   "",
+		"default/onsen/drift-ignore":                               "",
+	} {
+		p := filepath.Join(fork, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(p, []byte(body), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var out, errs bytes.Buffer
+	args := []string{"host", "new", "lap", "--fork", fork, "--platform", "aarch64", "--no-commit", "--feature", "b", "--feature", "a"}
+	if code := execute(context.Background(), args, &out, &errs); code != 0 {
+		t.Fatalf("exit %d: %s", code, errs.String())
+	}
+	if !strings.Contains(out.String(), "platform aarch64\nlayer base\nlayer platforms/aarch64\nlayer features/b\nlayer features/a\nlayer hosts/lap\n") {
+		t.Errorf("said\n%s", out.String())
+	}
+	if _, err := os.Stat(filepath.Join(fork, "onsen/hosts/lap/host")); err != nil {
+		t.Error(err)
+	}
+}

@@ -45,7 +45,7 @@ func (u *Updater) Compose(ctx context.Context, o ComposeOptions) error {
 	if o.Commit == "" && o.Out == "" {
 		stack, err := layers.Open(u.Fork, host, platform)
 		if err != nil {
-			return fmt.Errorf("%s: %w", u.Fork, err)
+			return fmt.Errorf("%s: %w", u.Fork, missingHost(err))
 		}
 		return u.printComposition(stack)
 	}
@@ -70,7 +70,7 @@ func (u *Updater) Compose(ctx context.Context, o ComposeOptions) error {
 	}
 	stack, err := build.Unpack(ctx, u.Run, f, commit, host, platform, dir)
 	if err != nil {
-		return fmt.Errorf("%s: %w", rev, err)
+		return fmt.Errorf("%s: %w", rev, missingHost(err))
 	}
 	if o.Out == "" {
 		return u.printComposition(stack)

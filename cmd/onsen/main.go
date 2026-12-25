@@ -98,6 +98,7 @@ With no command it shows the machine's status.`,
 			fmt.Fprintln(stdout, "  onsen update           bring it fully up to date")
 			fmt.Fprintln(stdout, "  onsen identity         compare the machine's identity files with their copies")
 			fmt.Fprintln(stdout, "  onsen compose          show what this machine's layers make of the fork")
+			fmt.Fprintln(stdout, "  onsen host new <name>  make a new machine's host file, on the lead")
 			return nil
 		},
 	}
@@ -105,6 +106,7 @@ With no command it shows the machine's status.`,
 	root.AddCommand(identityCmd(stdout))
 	root.AddCommand(diffCmd(stdout))
 	root.AddCommand(composeCmd(stdout))
+	root.AddCommand(hostCmd(stdout))
 	return root
 }
 
@@ -267,6 +269,46 @@ sudo nor the card.`,
 	cmd.Flags().StringVar(&o.Out, "out", "", "write the composed tree into this directory (absent or empty)")
 	cmd.Flags().StringVar(&fork, "fork", "", "the fork's checkout (default ~/src/kingland.io/onsen)")
 	return cmd
+}
+
+func hostCmd(stdout io.Writer) *cobra.Command {
+	host := &cobra.Command{Use: "host", Short: "Manage the machines in the fork", Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error { return cmd.Help() }}
+	var fork string
+	var o update.NewHostOptions
+	cmd := &cobra.Command{
+		Use:   "new <name>",
+		Short: "Make a new machine's host file, on the lead",
+		Long: `Make onsen/hosts/<name>/host in the fork, before the machine it names has
+the edition. It lists the features and asks which to switch on (--feature
+answers instead), writes the file, shows what the machine will get, and
+commits that one file, signed by the card. Other changes in the working
+copy stay where they are.
+
+The bookmark moves to the commit when the working copy sits directly on
+it. Otherwise the commit is left where it is, and the two commands that
+put it on the bookmark are shown.
+
+It runs on the lead only, the host whose file says lead: a commit made on
+any other machine has no way into the fork.`,
+		Args: cobra.ExactArgs(1),
+		RunE: func(cmd *cobra.Command, args []string) error {
+			cfg, err := defaults(fork, "", "")
+			if err != nil {
+				return err
+			}
+			gpgTTY(0)
+			o.Name, o.In = args[0], cmd.InOrStdin()
+			u := &update.Updater{Config: cfg, Run: system, Out: stdout, Err: cmd.ErrOrStderr()}
+			return u.NewHost(cmd.Context(), o)
+		},
+	}
+	cmd.Flags().StringArrayVar(&o.Features, "feature", nil, "switch this feature on, without asking (repeat, in order)")
+	cmd.Flags().StringVar(&o.Platform, "platform", "", "show what it gets on this platform (default: this machine's)")
+	cmd.Flags().BoolVar(&o.NoCommit, "no-commit", false, "write the file and stop")
+	cmd.Flags().StringVar(&fork, "fork", "", "the fork's checkout (default ~/src/kingland.io/onsen)")
+	host.AddCommand(cmd)
+	return host
 }
 
 // The --host flag names the machine's host in the fork (onsen/hosts/<name>)

@@ -60,7 +60,7 @@ func checkName(kind, name string) error {
 // Host is a host file, read.
 type Host struct {
 	Name     string
-	Lead     bool     // read and kept; nothing acts on it yet
+	Lead     bool     // the machine that makes new hosts (onsen host new)
 	Features []string // in the order they apply
 }
 
@@ -130,12 +130,21 @@ func (s *Stack) checkTrees() error {
 	})
 }
 
+// NoHostError is a host the fork has no directory for: a machine that is new
+// to the edition, or a name mistyped.
+type NoHostError struct {
+	Name string
+	Dir  string // the directory that is missing, relative to the root
+}
+
+func (e *NoHostError) Error() string { return fmt.Sprintf("no host %q: %s is missing", e.Name, e.Dir) }
+
 // readHost reads onsen/hosts/<name>/host. Every error names the file and
 // the line.
 func readHost(root, name string) (Host, error) {
 	hdir := filepath.Join(dir, "hosts", name)
 	if info, err := os.Stat(filepath.Join(root, hdir)); err != nil || !info.IsDir() {
-		return Host{}, fmt.Errorf("no host %q: %s is missing", name, hdir)
+		return Host{}, &NoHostError{Name: name, Dir: hdir}
 	}
 	rel := filepath.Join(hdir, "host")
 	data, err := os.ReadFile(filepath.Join(root, rel))
