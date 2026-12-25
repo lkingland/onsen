@@ -12,10 +12,11 @@
 # comes from the repositories, so a typo fails instead of reaching the AUR.
 # A "# reason" may follow on the same line.
 #
-# Quattro's lists here mean install/omarchy-base.packages,
-# omarchy-x86_64-only.packages, and omarchy-other.packages (the installer's
-# own base system and the hardware drivers it picks per machine, including
-# the linux-omarchy kernel).
+# Quattro's lists here are the platform's own, under install/: on x86
+# omarchy-base.packages, omarchy-x86_64-only.packages and
+# omarchy-other.packages (the installer's own base system and the hardware
+# drivers it picks per machine, including the linux-omarchy kernel); on ARM
+# what omarchy-pkg-defaults prints, and ARM's hardware list.
 
 # --- Base system the installer adds outside Quattro's lists ------------------
 # The first sync after a fresh install names any other installer package
