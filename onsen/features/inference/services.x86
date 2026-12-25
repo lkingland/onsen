@@ -1,0 +1,6 @@
+# The inference feature's services on x86 only, added to
+# default/onsen/services (and in its format). The shared list stays empty
+# until the model server on nimbus is chosen (Hamr#1233-8), so the feature
+# does not pick an ARM machine's engine first.
+
+system ollama.service                          # the model server; on aurora the hamr-memory embedder, CPU-only through the hamr feature's drop-in (etc/systemd/system/ollama.service.d)
