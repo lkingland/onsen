@@ -10,6 +10,12 @@
 .config/chromium/Default/*
 .config/obsidian/*
 .config/fcitx5/*
+# cliamp (terminal audio player) keeps its socket, log, history and first-run
+# markers beside the config.toml /etc/skel seeds; config.toml itself stays checked.
+.config/cliamp/cliamp.*
+.config/cliamp/history.toml*
+.config/cliamp/bookmarks_migrated
+.config/cliamp/welcome_played
 
 # Written by Omarchy itself: first-run (enable-user-units.sh,
 # omarchy-provision-first-run) and migrations 1786549201 and 1789764927.
