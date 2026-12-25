@@ -23,6 +23,7 @@ import (
 	"os"
 	"path/filepath"
 	"regexp"
+	"slices"
 	"sort"
 	"strings"
 )
@@ -403,6 +404,9 @@ func Check(t Trees) ([]string, error) {
 // migration, or by hand. The edition's copy wins, the line says so, and the
 // old copy is kept under backup first. Without a record, every file
 // replaced is kept.
+//
+// A layer's file is one of these like any other: switching the layer off
+// takes the file, and the layers/ directory if that empties it.
 func Apply(t Trees, backup string) ([]string, error) {
 	s, err := load(t)
 	if err != nil {
@@ -496,10 +500,29 @@ func Apply(t Trees, backup string) ([]string, error) {
 				return report, err
 			}
 			report = append(report, "~/"+rel+"  (removed: no longer shipped)")
+			live = ""
+		}
+		if live == "" {
+			s.prune(rel)
 		}
 	}
 
 	return report, writeGold(t.Gold, rows)
+}
+
+// prune removes the directories left empty above rel, a file the edition no
+// longer ships, below the top of its tree. Check would name one as new
+// where its parent holds a managed file. One it cannot remove is harmless.
+func (s *state) prune(rel string) {
+	for _, dir := range parents(rel) {
+		if slices.Contains(s.t.Dirs, dir) {
+			return
+		}
+		err := os.Remove(filepath.Join(s.t.Home, dir))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return // not empty
+		}
+	}
 }
 
 func writeGold(path string, rows []string) error {

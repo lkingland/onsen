@@ -243,6 +243,82 @@ func TestApplyRemovesDroppedFilesOnlyWhenUnchanged(t *testing.T) {
 	same(t, "drift", b.check(), []string{"new ~/.config/tmux/edited.conf"})
 }
 
+// A layer switched off takes its file in a layers/ directory along, and the
+// directory when that empties it: an empty one would be drift that stops
+// every later run.
+func TestApplyRemovesADirectoryItEmptied(t *testing.T) {
+	const rel = ".config/tmux/layers/deep/hamr.conf"
+	drop := func(b *box) {
+		if err := os.RemoveAll(filepath.Join(b.trees.Skel, ".config/tmux/layers")); err != nil {
+			t.Fatal(err)
+		}
+	}
+	b := newBox(t)
+	b.ship(rel, "bind a\n")
+	b.apply()
+	drop(b)
+	same(t, "report", b.apply(), []string{"~/" + rel + "  (removed: no longer shipped)"})
+	if _, err := os.Lstat(filepath.Join(b.trees.Home, ".config/tmux/layers")); !os.IsNotExist(err) {
+		t.Errorf("the emptied directory stays: %v", err)
+	}
+	same(t, "drift", b.check(), nil)
+
+	// So does one whose file was already gone.
+	b = newBox(t)
+	b.ship(rel, "bind a\n")
+	b.apply()
+	drop(b)
+	if err := os.Remove(filepath.Join(b.trees.Home, rel)); err != nil {
+		t.Fatal(err)
+	}
+	b.apply()
+	same(t, "drift", b.check(), nil)
+
+	// The top of a tree stays, whatever left it empty.
+	b = newBox(t)
+	b.ship(".ssh/config", "Host *\n")
+	b.apply()
+	if err := os.RemoveAll(filepath.Join(b.trees.Skel, ".ssh")); err != nil {
+		t.Fatal(err)
+	}
+	b.apply()
+	if _, err := os.Lstat(filepath.Join(b.trees.Home, ".ssh")); err != nil {
+		t.Errorf("the tree itself went: %v", err)
+	}
+
+	// Anything else in it keeps it, and is named.
+	b = newBox(t)
+	b.ship(rel, "bind a\n")
+	b.apply()
+	drop(b)
+	b.edit(".config/tmux/layers/mine.conf", "by hand\n")
+	b.apply()
+	same(t, "drift", b.check(), []string{"new ~/.config/tmux/layers/"})
+}
+
+// A layer's file edited by hand and left behind when its layer is switched
+// off is still loaded, so every check names it, beside a layer that is still
+// on or alone in the directory.
+func TestALayerFileLeftBehindIsDrift(t *testing.T) {
+	for _, other := range []bool{true, false} {
+		b := newBox(t)
+		b.ship(".config/tmux/layers/hamr.conf", "bind a\n")
+		want := "new ~/.config/tmux/layers/"
+		if other {
+			b.ship(".config/tmux/layers/apps.conf", "bind b\n")
+			want += "hamr.conf"
+		}
+		b.apply()
+		if err := os.Remove(filepath.Join(b.trees.Skel, ".config/tmux/layers/hamr.conf")); err != nil {
+			t.Fatal(err)
+		}
+		b.edit(".config/tmux/layers/hamr.conf", "by hand\n")
+		same(t, "drift before the run", b.check(), []string{"changed ~/.config/tmux/layers/hamr.conf"})
+		b.apply()
+		same(t, "drift", b.check(), []string{want})
+	}
+}
+
 func TestApplyKeepsGnupgAndSSHPrivate(t *testing.T) {
 	b := newBox(t)
 	b.ship(".gnupg/gpg-agent.conf", "pinentry-program x\n")
