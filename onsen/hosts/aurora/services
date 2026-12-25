@@ -1,0 +1,4 @@
+# The host aurora's services, added to default/onsen/services (and in its
+# format) on that host.
+
+user omarchy-bluetooth-reconnect.service       # pages trusted keyboards and trackpads (config/systemd/user); bluez never retries HID

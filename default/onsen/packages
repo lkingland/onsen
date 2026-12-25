@@ -33,8 +33,6 @@ neovim               # was pulled in by omarchy-nvim
 -xournalpp
 -dua-cli
 -tensaku             # replaced by omasnap (migration 1788129995); the drift check runs before migrations, so a fresh ISO install needs it here
--noto-fonts-cjk-vf    # upstream's variable CJK build (#19756); onsen-matrix loads the static NotoSansCJK-Regular.ttc by path (src/atlas.rs), so keep the static set below
-noto-fonts-cjk       # the static CJK fonts onsen-matrix needs; the -vf build "provides" this name, so pacman would let it go
 
 # --- Shell -----------------------------------------------------------------------
 atuin                # history; config/atuin, the database in ~/state
@@ -71,15 +69,6 @@ traceroute           # path diagnostics (same)
 # --- Secrets ---------------------------------------------------------------------------------
 veracrypt
 
-# --- Fleet services -----------------------------------------------------------------------------
-python-pytorch-opt-rocm   # hamr-detect on the GPU
-python-torchvision
-ollama-rocm          # the embedder; runs CPU-only today (HIP hidden), ROCm keeps the GPU an option
-
-# --- Gaming ---------------------------------------------------------------------------------------
-# Steam and its kin are the gaming feature's (onsen/features/gaming).
-lib32-vulkan-radeon  # the 32-bit Vulkan driver Steam's games need on this GPU
-
 # --- Desktop apps -----------------------------------------------------------------------------------
 ghostty              # a terminal the edition keeps; config/ghostty is its config
 owe-lockfeed         # OWE's lock-screen live wallpaper; Omarchy migration 1789764927 installs it beside owe, but upstream's base list names only owe
@@ -95,11 +84,9 @@ dmidecode
 gptfdisk
 libinput-tools
 wev
-llama-cpp            # local LLM router for @aurora (llama-router.service), Hamr#1076-1
 bpftrace             # kernel tracing: tex measured the SSD writers with it, Hamr#1207-2 (2026-12-23); kept for the re-measure after the fixes
 smartmontools        # smartctl: drive health and SMART counters, tex 2026-12-23 (RAM swap, Hamr#1207)
 quota-tools          # repquota: reads the /tmp tmpfs quota cap, tex 2026-12-16 (Hamr#1013)
-ggml-hip             # llama.cpp's ROCm backend for the 7900 XT
 
 # --- The base system, which upstream's lists no longer name ---------------------
 # omarchy#20292 moved these out of install/*.packages (the installer owns them),
@@ -113,14 +100,3 @@ pipewire-jack
 pipewire-pulse
 libpulse
 gst-plugin-pipewire
-
-# --- Superseded upstream; remove after the first greetd boot works ---------------
-# greetd replaced sddm (omarchy#20404), a systemd user session replaced uwsm
-# (#22226), and a UDisks2 automounter replaced udiskie (#20412). Kept until a
-# reboot on the new path is proven, then removed together.
-sddm                 # remove after the greetd login is proven
-uwsm                 # remove after the systemd-session boot is proven
-udiskie              # remove after the new automounter is proven
-
-# --- Built by hand from their own checkouts ----------------------------------
-local:onsen-matrix   # the screensaver: ~/src/kingland.io/onsen-matrix, makepkg -D pkg -si

@@ -10,4 +10,3 @@ system pcscd.socket                            # the YubiKey: scdaemon reaches t
 system tailscaled.service                      # the tailnet, which SSH listens on
 user syncthing.service                         # the home folders to cumulus
 user omarchy-tailscale-receive.service         # Taildrop into ~/Downloads, as omarchy install service tailscale enables it
-user omarchy-bluetooth-reconnect.service       # pages trusted keyboards and trackpads (config/systemd/user); bluez never retries HID
