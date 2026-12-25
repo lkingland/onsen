@@ -14,8 +14,6 @@ export GPG_TTY=$(tty)
 # The card's agent: smartsocket's socket at the standard gpg-agent path.
 export SSH_AUTH_SOCK="${XDG_RUNTIME_DIR:-/run/user/$(id -u)}/gnupg/S.gpg-agent.ssh"
 export JAVA_HOME=/usr/lib/jvm/default
-export ANDROID_HOME="$HOME/Android/Sdk"
-export ANDROID_SDK_ROOT="$ANDROID_HOME"
 # The session already has ~/.local/bin and ~/go/bin (config/uwsm/default);
 # a shell that arrived over ssh does not.
 case ":$PATH:" in
@@ -23,9 +21,13 @@ case ":$PATH:" in
   *) PATH="$HOME/.local/bin:$HOME/go/bin:$PATH" ;;
 esac
 PATH="$HOME/sh:$PATH"
-PATH="$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin"
-PATH="$PATH:$ANDROID_HOME/emulator:$ANDROID_HOME/build-tools/34.0.0"
 export PATH
+# A feature or host may ship a file in ~/.config/bash/layers/: its own
+# environment, in name order.
+for f in ~/.config/bash/layers/*; do
+  [[ -r $f ]] && source "$f"
+done
+unset f
 
 # --- History: atuin ----------------------------------------------------------
 # atuin hooks bash through bash-preexec (its own package). The database

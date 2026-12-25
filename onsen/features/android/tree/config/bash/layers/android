@@ -1,0 +1,6 @@
+# The Android SDK. ~/.config/bash/rc sources this file on a machine that
+# switches the android feature on.
+export ANDROID_HOME="$HOME/Android/Sdk"
+export ANDROID_SDK_ROOT="$ANDROID_HOME"
+PATH="$PATH:$ANDROID_HOME/platform-tools:$ANDROID_HOME/cmdline-tools/latest/bin"
+PATH="$PATH:$ANDROID_HOME/emulator:$ANDROID_HOME/build-tools/34.0.0"

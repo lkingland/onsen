@@ -6,8 +6,9 @@ a named feature, or aurora's host layer. Each row gives the reason. The plan is 
 changes a built result: it is a `docs/` file.
 
 Corrected for phase 2 (Hamr#1233-2) with the operator's answers of 12-25 to questions 1 to 3, below. Four files
-that mix a base edit with a layer's stay whole in base until the load points split them (Hamr#1233-11):
-`config/hypr/hyprland.lua`, `config/hypr/input.lua`, `config/tmux/tmux.conf` and `config/bash/rc`.
+that mixed a base edit with a layer's were split by the load points (Hamr#1233-11): `config/hypr/hyprland.lua`,
+`config/hypr/input.lua`, `config/tmux/tmux.conf` and `config/bash/rc`. The tables count the paths as they were
+read, before the split added a file each to `apps`, `android`, `hamr` and `hosts/aurora`.
 
 Read at `master` 42fc0a41 (2026-12-25), against `quattro@upstream`.
 
@@ -60,15 +61,14 @@ llama-cpp, lib32-vulkan-radeon) or in features nimbus does not take (`android`, 
 - `config/hypr/monitors.lua` (hosts/aurora): hides upstream's later changes to the layout file, which onsen update shows after each fetch, as for every file a layer replaces
 - `config/omarchy/defaults/dictation` (dictation): hides only upstream changing its default backend, which is the very choice the layer makes
 
-Every other edit stays in base (1), or moves through a file of the layer's own (2). The load points (2) are
-Hamr#1233-11, and need:
-- `config/hypr/hyprland.lua` requires each composed layer's lua before `default.hypr.toggles`. That one line
-  carries the Thunderbird rules (`apps`) and the JetKVM keyboard line (`hosts/aurora`). The monitor layout needs
-  none: `monitors.lua` is aurora's whole, so `hosts/aurora` replaces it (3).
-- `config/tmux/tmux.conf` gains `source-file -q ~/.config/tmux/layers/*.conf` for `hamr`'s status segment and
-  binds. Its existing `onsen.conf` source is the theme palette's, not a free load point.
-- `config/bash/rc` (an added file, so no upstream text is at stake) sources a file per layer. Its Android lines
-  go to `android`.
+Every other edit stays in base (1), or moves through a file of the layer's own (2). The load points (2)
+came with Hamr#1233-11. Each base file loads a directory, `layers/`, beside it, in name order:
+- `config/hypr/hyprland.lua` loads `hypr/layers/*.lua` before `default.hypr.toggles`: the Thunderbird rules
+  (`apps`) and the JetKVM keyboard line (`hosts/aurora`). The monitor layout needs none: `monitors.lua` is
+  aurora's whole, so `hosts/aurora` replaces it (3).
+- `config/tmux/tmux.conf` loads `tmux/layers/*.conf` after its own options and binds: `hamr`'s status segment,
+  pills and binds. Its `onsen.conf` source is the theme palette's, not a load point.
+- `config/bash/rc` (an added file, so no upstream text is at stake) loads `bash/layers/*`: the `android` lines.
 
 **The cut stands.** No new feature was needed. Within it, four lines moved:
 - `veracrypt`, `nvtop`, `spotify`, `pandoc-cli` and two lib32 lines are x86-only within their layer.
@@ -119,7 +119,7 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `bin/omarchy-launch-screensaver` | M | base | Edited in place: see the edits table. |
 | `bin/omarchy-reinstall-configs` | M | base | Edited in place: see the edits table. |
 | `config/atuin/config.toml` | A | base | Shell history; the plan puts the shell and atuin in base. |
-| `config/bash/rc` | A | base | The edition's bash setup. Split it: its Android lines (ANDROID_HOME, the SDK PATH entries) move to an `android` file it sources, with the load points, Hamr#1233-11. |
+| `config/bash/rc` | A | base | The edition's bash setup. Its Android lines (ANDROID_HOME, the SDK PATH entries) are in the `android` layer's `config/bash/layers/android`, which it sources (Hamr#1233-11). |
 | `config/bash/tools` | A | dev | Wrappers for bw, jira and linode-cli that read tokens from Bitwarden. They are work tooling, and their packages are in `dev`. |
 | `config/chromium-flags.conf` | M | hosts/aurora | Edited in place: see the edits table. |
 | `config/environment.d/claude.conf` | A | hamr | Points Claude Code at ~/state/claude, the synced state share. Nimbus does not join that share (answer 3). |
@@ -128,8 +128,8 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `config/git/config` | M | base | Edited in place: see the edits table. |
 | `config/git/ignore` | A | base | One global ignore line, harmless everywhere. |
 | `config/hypr/bindings.lua` | M | base | Edited in place: see the edits table. |
-| `config/hypr/hyprland.lua` | M | base | Edited in place: see the edits table. Its `apps` lines move with the load points, Hamr#1233-11. |
-| `config/hypr/input.lua` | M | base | Edited in place: see the edits table. Its JetKVM line goes to hosts/aurora with the load points, Hamr#1233-11. |
+| `config/hypr/hyprland.lua` | M | base | Edited in place: see the edits table. Its `apps` lines are in that layer's `config/hypr/layers/apps.lua` (Hamr#1233-11). |
+| `config/hypr/input.lua` | M | base | Edited in place: see the edits table. Its JetKVM line is in hosts/aurora's `config/hypr/layers/aurora.lua` (Hamr#1233-11). |
 | `config/hypr/looknfeel.lua` | M | base | Edited in place: see the edits table. |
 | `config/hypr/monitors.lua` | M | hosts/aurora | Edited in place: see the edits table. It moves whole. |
 | `config/jj/config.toml` | A | base | jj is base in the plan. |
@@ -199,7 +199,7 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `config/tmux/session-order.example` | A | base | An example for the session pins of base tmux.conf. |
 | `config/tmux/sessions-menu` | A | base | The `f` session menu of base tmux.conf; it names no fleet command. |
 | `config/tmux/sessions-ordered` | A | base | Lists sessions in pinned order for the base `s` chords. |
-| `config/tmux/tmux.conf` | M | base | Edited in place: see the edits table. Its fleet lines go to `hamr` with the load points, Hamr#1233-11. |
+| `config/tmux/tmux.conf` | M | base | Edited in place: see the edits table. Its fleet lines are in the `hamr` layer's `config/tmux/layers/hamr.conf` (Hamr#1233-11). |
 | `config/uwsm/default` | A | base | Session PATH under uwsm, the pair of path.conf. It is inert once uwsm is gone, so it leaves with the uwsm line in hosts/aurora. |
 | `default/agents/skills/omarchy/SKILL.md` | M | base | Edited in place: see the edits table. |
 | `default/onsen/drift-ignore` | A | base | The list itself, read by the tool. Its lines are sorted in their own table, and the file splits into one per layer. |
@@ -258,14 +258,14 @@ Carry: (1) the edit is for every workstation and stays in base; (2) a file of th
 | `config/foot/foot.ini` | base | 1 | Shift+Return as ESC CR, so a newline reaches Grok and other TUIs. It is a terminal binding with no hardware in it. |
 | `config/git/config` | base | 1 | main as the default branch, YubiKey signing, the operator's identity, and gh as the HTTPS credential helper. Nimbus is his and signs with the same card. |
 | `config/hypr/bindings.lua` | base | 1 | Vim focus and move keys, Super+Ctrl+N for monitor focus, the hold-Super beacon, and trackpad resize. Nothing in it is aurora's. |
-| `config/hypr/hyprland.lua` | apps | 2 | **Hamr#1233-11** (the load points); until then the file stays whole in base. The two Thunderbird float rules move to a file of the `apps` layer. Base hyprland.lua keeps one edit: a load point after `require("hypr.autostart")` that requires each composed layer's lua (for example `hypr/layers/<layer>.lua`, which `onsen compose` writes or lists). That one line is all the fork still changes in the file. The rules can sit anywhere before `default.hypr.toggles`. |
-| `config/hypr/input.lua` | base | 1 | Compose on Right Alt, the faster key repeat, the touchpad settings and three-finger swipes stay in base: the laptop wants all of them. One line moves: `hl.device({ name = "jetkvm-usb-emulation-device", ... })` goes to hosts/aurora's lua, through the load point above (2): Hamr#1233-11. |
+| `config/hypr/hyprland.lua` | apps | 2 | Split (Hamr#1233-11). The two Thunderbird float rules are in the `apps` layer's `config/hypr/layers/apps.lua`. Base keeps one edit: after `require("hypr.autostart")` and before `default.hypr.toggles`, a line that loads every file in `~/.config/hypr/layers/` with upstream's own `require_all`. That is all the fork still changes in the file. |
+| `config/hypr/input.lua` | base | 1 | Compose on Right Alt, the faster key repeat, the touchpad settings and three-finger swipes stay in base: the laptop wants all of them. The JetKVM's `hl.device` line is in hosts/aurora's `config/hypr/layers/aurora.lua`, through the load point above (2, Hamr#1233-11). |
 | `config/hypr/looknfeel.lua` | base | 1 | No gaps, the lone-border function the beacon uses, the bottom-edge bar reveal and the green border. Nothing in it is aurora's. |
 | `config/hypr/monitors.lua` | hosts/aurora | 3 | Every edit in it is aurora's: the TV row (DP-3, HDMI-A-1, DP-2 at 1.25), the JetKVM screen, `omarchy_monitor_panel_settings = false` and GDK_SCALE=2. So the file moves whole to hosts/aurora, and base goes back to upstream's (`quattro@upstream`); nimbus then gets the panel's own monitor handling. **Hidden:** upstream's later changes to the layout file, which onsen update shows after each fetch, as for every file a layer replaces. |
 | `config/omarchy/defaults/dictation` | dictation | 3 | The whole file is one word, the backend (`voxtype` against upstream's `superwhisper`). Base goes back to upstream's, and `dictation` replaces it. **Hidden:** only upstream changing its default backend, which is the very choice the layer makes. Migration 1791972925's installer also writes it, so the replacement may prove redundant once it runs. |
 | `config/omarchy/extensions/omarchy-menu.jsonc` | base | 1 | The Screensaver row runs `omarchy-launch-screensaver matrix`, which falls back to the stock launcher when onsen-matrix is missing. It is inert without local:onsen-matrix, like the launcher. Kept with it in base (question 3). |
 | `config/omarchy/shell.json` | base | 1 | The bar at the bottom, opaque, as an overlay, plus the onsen.beacon plugin. This is the edition's desktop, wanted on the laptop too. |
-| `config/tmux/tmux.conf` | base | 2 | **Hamr#1233-11** (the load points); until then the file stays whole in base. The vim chords, session menus, status line and TPM stay in base. The fleet's lines move to a `hamr` file: `#(hamr-notify status)` in status-format[1], `@hugr_state` in the window pills, `bind a` (hamr-notify jump), and `hamr-status --save-order` on the swap binds. Base sets the same status line without the fleet's segment, and the `hamr` file overrides those options. The existing `source-file -q ~/.config/tmux/onsen.conf` is the theme palette's, not a layer's, so base adds its own load point, `source-file -q ~/.config/tmux/layers/*.conf`, after it. |
+| `config/tmux/tmux.conf` | base | 2 | Split (Hamr#1233-11). The vim chords, session menus, status line and TPM stay in base. The fleet's lines are in the `hamr` layer's `config/tmux/layers/hamr.conf`: `#(hamr-notify status)` in status-format[1], `@hugr_state` in the window pills, `bind a` (hamr-notify jump), and `hamr-status --save-order` on the swap binds. Base sets the same lines without the fleet's part, and `hamr.conf` replaces each. The load point, `source-file -q ~/.config/tmux/layers/*.conf`, comes after the binds, since base's would otherwise replace the layer's. The earlier `source-file -q ~/.config/tmux/onsen.conf` is the theme palette's. |
 | `default/agents/skills/omarchy/SKILL.md` | base | 1 | One paragraph on omarchy-desktop-env, which is base. |
 | `default/pacman/pacman-edge.conf` | base | 1 | Adds the `[onsen]` repository, which every host needs because each builds its own two packages. This file is the x86 template; phase 3 added the same lines to the two under `default/pacman/aarch64*/`. |
 | `logo.txt` | base | 1 | The edition's logo. |

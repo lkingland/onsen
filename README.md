@@ -88,7 +88,7 @@ It also stops if a package is explicitly installed that neither Quattro's instal
 4. Removes the packages the edition takes away and runs the stock `omarchy update` unattended.
 5. Installs the declared packages that are missing: repository ones with pacman, `aur:` ones with yay. A `local:` one is built by hand from its own checkout, so it is only named when missing.
 6. Keeps the machine's identity files in step with their copies under `~/state/identity/<host>`: the tailnet node key, the SSH host keys, the Syncthing device, the Bluetooth pairings, and the touch-to-sudo enrolment. Live wins and the copy is refreshed from it; on a fresh install a copy fills what is missing, so a rebuilt machine comes back as itself. An update never touches another machine's directory. Copies from before there was one per host, directly under `~/state/identity`, are moved into it once, and only if the SSH host public keys among them are this machine's.
-7. Copies the config files the new `/etc/skel` ships into `~/.config`, `~/.gnupg`, and `~/.ssh`, removing any it stopped shipping that are unchanged.
+7. Copies the config files the new `/etc/skel` ships into `~/.config`, `~/.gnupg`, and `~/.ssh`, removing any it stopped shipping that are unchanged, and a directory that leaves empty.
 8. Enables the services `default/onsen/services` declares, after the copy so a unit the config ships is in place first. One already enabled but not running is started, since a user unit whose start condition failed at login stays dead until then.
 9. Offers a reboot last, if the update needs one.
 
@@ -116,6 +116,7 @@ onsen/hosts/<name>/{host,packages,services,drift-ignore,tree/}
 - **The platform** decides three things besides its layer. The package check allows the names on Quattro's install lists for it (on x86 the base, x86-only and hardware lists; on ARM what `omarchy-pkg-defaults` prints, plus ARM's hardware list). The first run writes pacman's edge configuration from upstream's directory for it (`default/pacman` on x86, `default/pacman/aarch64` and `default/pacman/aarch64-apple` on ARM), each of which carries the `[onsen]` section, edited in place so a rebase merges upstream's changes to it. And a declared package that no repository of it has is named, with the layer and file that declare it, before any missing declared package is installed. A platform onsen does not know stops the run.
 - **Lists add up.** Each layer's `packages`, `services` and `drift-ignore` add to the base's in `default/onsen/`, and a list named `<list>.<platform>` (`packages.aarch64`) is read only on that platform. For packages a later layer wins: `-name` takes away what an earlier layer declared, and a declaration brings back what an earlier one took away.
 - **Files replace whole.** A layer's `tree/` mirrors the repo root; a file there replaces the same path from an earlier layer, whole. A tree may not hold `onsen/`, `default/onsen/` or `install/`: the lists are read from the base alone, so `onsen compose` and the build refuse a layer that carries a copy. The packages are built from this composition, and it carries no layer directories, so no machine's package holds another's details. Since a replaced file never conflicts in a rebase, `onsen update` shows upstream's changes to it after each fetch.
+- **Load points split a shared file.** Three config files load every file in a directory of their own, in name order, so a layer adds its lines from a file there and the base names no layer: `~/.config/hypr/layers/*.lua` (from `config/hypr/hyprland.lua`), `~/.config/tmux/layers/*.conf` (from `config/tmux/tmux.conf`, after its own options and keys, so a layer's file can replace one) and `~/.config/bash/layers/*` (from `config/bash/rc`). A missing or empty directory loads nothing. A file with an error is named by the program that reads it, and the rest still load. They are shipped config like any other: switching a layer off makes the next run remove its file, and the directory if that empties it; a file edited by hand stays, is still loaded, and is drift that stops every run until it is gone.
 - **`onsen compose`** prints the composition: the layers, the declared packages, removals, services and drift-ignore lines, and every path a layer replaces. `--out <dir>` writes the composed tree instead, `--commit <rev>` reads everything from that commit rather than the working copy, and `--platform` looks at another platform's from here.
 - **No secrets.** The repository is public, and a layer is where a machine's own details go. `go test ./internal/secrets` reads everything under `onsen/`, the trees included, and fails on private keys, the common token shapes, and long random values given to a name like password or token, naming the file and line and never the value. `internal/secrets/allow` lets one finding pass, with a reason. The GitHub workflows run neither this nor the other Go tests: they run where a change is reviewed.
 
@@ -175,7 +176,7 @@ A machine being rebuilt first copies its `~/state` (and the other home folders) 
 
 ### Hyprland
 
-Keys, input, and gestures sit in the user override files stock provides, `config/hypr/bindings.lua` and `input.lua`, so `default/hypr` stays upstream's.
+Keys, input, and gestures sit in the user override files stock provides, `config/hypr/bindings.lua` and `input.lua`, so `default/hypr` stays upstream's. Thunderbird's window rules are the apps feature's (`onsen/features/apps/tree/config/hypr/layers/apps.lua`), and the JetKVM's keyboard is aurora's (`onsen/hosts/aurora/tree/config/hypr/layers/aurora.lua`).
 
 - **Workspaces and monitors.** Each monitor has workspaces 1-10 of its own, as upstream ships it (`default/hypr/monitor-workspaces.lua`), so Super + number is a workspace on the focused monitor. Super + Ctrl + number focuses monitor N (stock opens the bar's Nth panel; the letter binds for the panels stay).
 - **Keys.** HJKL focuses and Shift+HJKL moves the window. Togglesplit is Ctrl+J and the keybindings menu is Shift+Ctrl+K. Q is the previous workspace on the focused monitor and E the next, like upstream's Super + Tab, and W still closes. The workspace-layout cycle, including its floating mode, has no key: L is focus-right. Ctrl+K stays Herdr and Ctrl+L the lock. Compose is Right Alt and key repeat is 40/200.
@@ -219,7 +220,7 @@ Quattro's prefix, splits, history, and truecolor stay. Added:
 - `prefix+C-k` kills the session, and `prefix+a` jumps to a blocked agent.
 - Vim `HJKL` pane swap.
 
-Files: `config/tmux/tmux.conf`, `sessions-menu`, `sessions-ordered`. `session-order.example` is the pin-list template; the live `session-order` stays on the machine. TPM, tmux-sensible, and vim-tmux-navigator are named in the config; migration `1791972926` clones TPM and installs them once, and the navigator takes `C-l`.
+Files: `config/tmux/tmux.conf`, `sessions-menu`, `sessions-ordered`, and for the fleet's part (`prefix+a`, the status segment, the agent state in the pills, and saving window order) `onsen/features/hamr/tree/config/tmux/layers/hamr.conf`. `session-order.example` is the pin-list template; the live `session-order` stays on the machine. TPM, tmux-sensible, and vim-tmux-navigator are named in the config; migration `1791972926` clones TPM and installs them once, and the navigator takes `C-l`.
 
 ### Terminals
 
@@ -236,6 +237,7 @@ Foot: Shift+Return sends Alt+Return (ESC CR), which tmux hands to Grok as a newl
 Bash, as stock. The edition's config is `config/bash/rc`, sourced from `~/.bashrc` (migration `1791972923` adds the line once; the shipped `.bashrc` stays stock), and `~/.config/bash/rc.d/*` is sourced last so a theme can add its colors. It carries:
 - the aliases and functions: git, eza, systemd, the clipboard, media, a directory stack on `c` and `o`, and `poweroff`, `reboot`, and `shutdown` that ask for the hostname first;
 - atuin as the history, through `bash-preexec`;
+- the Android SDK's variables and PATH, on a machine with the android feature: `onsen/features/android/tree/config/bash/layers/android`;
 - the Bitwarden, Jira, and Linode wrappers in `onsen/features/dev/tree/config/bash/tools`. None holds a secret; tokens are read from Bitwarden when a command runs.
 
 `c`, `cx`, `h`, `ga`, and `gd` replace Omarchy's. `config/atuin` is atuin's settings; its history lives in `~/state`.
