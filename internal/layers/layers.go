@@ -10,7 +10,8 @@
 //
 // Every part is optional except a feature's about (one line: what the
 // feature is) and a host's host file. A layer's tree/ mirrors the repo root;
-// a file there replaces the same path from an earlier layer, whole. Its
+// a file there replaces the same path from an earlier layer, whole, except
+// under onsen/, default/onsen/ and install/, which a tree may not hold. Its
 // lists add to the base's (default/onsen/packages, services, drift-ignore),
 // and any list may have a sibling named <list>.<platform>, read only on that
 // platform.
@@ -100,7 +101,32 @@ func Open(root, host, platform string) (*Stack, error) {
 		add("features/" + f)
 	}
 	add("hosts/" + host)
+	if err := s.checkTrees(); err != nil {
+		return nil, err
+	}
 	return s, nil
+}
+
+// baseOnly is what a layer's tree/ may not hold: the layers themselves
+// (onsen/), the lists (default/onsen/), and Quattro's install lists
+// (install/). The lists are read from the base alone, so a layer's copy
+// would ship and never be read.
+var baseOnly = map[string]string{
+	dir:             "where the layers live",
+	"default/onsen": "the lists, read from the base alone",
+	"install":       "Quattro's install lists, read from the base alone",
+}
+
+// checkTrees refuses a layer whose tree/ holds a baseOnly path, naming it.
+func (s *Stack) checkTrees() error {
+	return s.entries(func(l Layer, rel string, d fs.DirEntry) error {
+		for b, what := range baseOnly {
+			if rel == b || strings.HasPrefix(rel, b+string(filepath.Separator)) {
+				return fmt.Errorf("%s: a layer's tree may not hold %s/ (%s)", s.rel(filepath.Join(l.tree(), b)), b, what)
+			}
+		}
+		return nil
+	})
 }
 
 // readHost reads onsen/hosts/<name>/host. Every error names the file and
@@ -360,10 +386,12 @@ func (s *Stack) Materialize() error {
 			return fmt.Errorf("%s is a checkout, not an unpacked archive: it is never composed in place", s.Root)
 		}
 	}
+	// Checked again, and before anything is written: the trees may have
+	// changed since Open.
+	if err := s.checkTrees(); err != nil {
+		return err
+	}
 	err := s.entries(func(l Layer, rel string, d fs.DirEntry) error {
-		if rel == dir || strings.HasPrefix(rel, dir+string(filepath.Separator)) {
-			return fmt.Errorf("%s: a layer's tree may not write under %s/", s.rel(filepath.Join(l.tree(), rel)), dir)
-		}
 		return place(filepath.Join(l.tree(), rel), filepath.Join(s.Root, rel), d)
 	})
 	if err != nil {

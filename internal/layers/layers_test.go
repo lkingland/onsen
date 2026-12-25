@@ -324,14 +324,6 @@ func TestMaterializeLeavesNoEmptyOnsenDirectory(t *testing.T) {
 	}
 }
 
-func TestMaterializeRefusesATreeUnderOnsen(t *testing.T) {
-	root := fork(t)
-	write(t, filepath.Join(root, "onsen/hosts/box/tree/onsen/hosts/other/host"), "lead\n")
-	if err := open(t, root).Materialize(); err == nil {
-		t.Fatal("a layer wrote under onsen/")
-	}
-}
-
 // A base link is never written through, whatever it points at: one that
 // dangles is replaced by the layer's file, and one to a directory where a
 // layer has a directory is refused. Nothing lands outside the root.
@@ -372,5 +364,54 @@ func TestMaterializeRefusesACheckout(t *testing.T) {
 	}
 	if _, err := os.Lstat(filepath.Join(root, "onsen/hosts/box/host")); err != nil {
 		t.Errorf("the checkout's layers were touched: %v", err)
+	}
+}
+
+// The lists (default/onsen/) and Quattro's install lists (install/) are
+// read from the base alone, so a layer's copy would ship and never be
+// read: Open and Materialize refuse a tree that holds either, naming the
+// path. So is onsen/, where the layers themselves live.
+func TestATreeMayNotHoldWhatOnlyTheBaseIsReadFor(t *testing.T) {
+	for _, tc := range []struct{ rel, named string }{
+		{"default/onsen/packages", "default/onsen"},
+		{"default/onsen", "default/onsen"},
+		{"install/omarchy-base.packages", "install"},
+		{"install", "install"},
+		{"onsen/hosts/other/host", "onsen"},
+	} {
+		rel := tc.rel
+		t.Run(rel, func(t *testing.T) {
+			root := fork(t)
+			p := filepath.Join(root, "onsen/features/dev/tree", rel)
+			if strings.Contains(filepath.Base(rel), ".") || strings.Count(rel, "/") > 1 {
+				write(t, p, "x\n")
+			} else if err := os.MkdirAll(p, 0o755); err != nil {
+				t.Fatal(err)
+			}
+			want := filepath.Join("onsen/features/dev/tree", tc.named)
+			_, err := Open(root, "box", "x86")
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("Open: %v, want an error naming %s", err, want)
+			}
+			s := &Stack{Root: root, Platform: "x86", Layers: []Layer{{Name: "base"}, {Name: "features/dev", Dir: filepath.Join(root, "onsen/features/dev")}}}
+			err = s.Materialize()
+			if err == nil || !strings.Contains(err.Error(), want) {
+				t.Errorf("Materialize: %v, want an error naming %s", err, want)
+			}
+			if _, err := os.Lstat(filepath.Join(root, "onsen/hosts/box/host")); err != nil {
+				t.Errorf("a refused Materialize stripped the layers: %v", err)
+			}
+		})
+	}
+}
+
+// Paths that only begin like a refused one are a layer's to carry.
+func TestATreeMayHoldNeighboursOfTheBaseOnlyPaths(t *testing.T) {
+	root := fork(t)
+	for _, rel := range []string{"default/onsen-extra/x", "default/other/x", "installer/x", "config/install/x"} {
+		write(t, filepath.Join(root, "onsen/features/dev/tree", rel), "x\n")
+	}
+	if err := open(t, root).Materialize(); err != nil {
+		t.Fatal(err)
 	}
 }
