@@ -146,7 +146,7 @@ func TestComposeOut(t *testing.T) {
 		t.Fatal(err)
 	}
 	// The bookmark's tree, composed for the host.
-	if r.f.Index("git -C "+r.u.Fork+" archive -o ") < 0 || !strings.HasSuffix(r.f.Matching("git -C "+r.u.Fork+" archive")[0], " c0ffeemaster") {
+	if r.f.Index("git -C "+r.u.Fork+" archive -o ") < 0 || !strings.HasSuffix(r.f.Matching("git -C " + r.u.Fork + " archive")[0], " c0ffeemaster") {
 		t.Errorf("archived %q", r.f.Matching("git"))
 	}
 	data, err := os.ReadFile(filepath.Join(out, "config/hypr/monitors.lua"))

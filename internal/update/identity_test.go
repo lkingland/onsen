@@ -205,7 +205,7 @@ func TestHostNamingAnotherMachineTouchesNoKeys(t *testing.T) {
 		if err == nil || !strings.Contains(err.Error(), "this machine is box, not aurora") {
 			t.Fatalf("first %v: update: err %v", first, err)
 		}
-		if got := m.f.Lines(); len(got) != 1 || got[0] != "omarchy-hw-platform" {
+		if got := m.f.Lines(); len(got) != 0 {
 			t.Errorf("first %v: an update ran %q before it refused", first, got)
 		}
 		if err := u.identity(context.Background()); err == nil {

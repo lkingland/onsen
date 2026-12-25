@@ -29,22 +29,28 @@ type machine struct {
 	cfg Config
 	f   *run.Fake
 
-	noBuild    map[string]bool   // declared, and in no repository
-	platform   string            // omarchy-hw-platform's answer; "" is x86
-	pkgs       map[string]bool   // installed package -> explicit
-	versions   map[string]string // installed version of ours
-	enabled    map[string]bool   // enabled units ("user x" / "system x")
-	dirty      string            // git status --porcelain
-	offBook    bool              // the working copy is not on master
-	behind     int               // new upstream commits
-	conflict   bool              // the rebase conflicts
-	rebased    func()            // what the rebase does to the checkout
+	noBuild  map[string]bool   // declared, and in no repository
+	platform string            // omarchy-hw-platform's answer; "" is x86
+	pkgs     map[string]bool   // installed package -> explicit
+	versions map[string]string // installed version of ours
+	enabled  map[string]bool   // enabled units ("user x" / "system x")
+	dirty    string            // git status --porcelain
+	offBook  bool              // the working copy is not on master
+	behind   int               // new upstream commits
+	conflict bool              // the rebase conflicts
+	rebased  func()            // what the rebase does to the checkout
 	// quattro@upstream's commit; the fetch moves it to upstreamFetched.
 	upstreamAt, upstreamFetched string
 	overrideLog                 map[string]string // git log of the fetch under a path
-	failQqe    bool              // pacman -Qqe crashes
-	starter    []string          // pacman -Qlq omarchy-nvim
-	pkgsHead   string            // the PKGBUILDs' HEAD; the pull moves it to pkgsPulled
+	// Origin: the lead has nothing to push unless a test says otherwise.
+	originAt   string   // master@origin as last fetched
+	strangers  []string // commits under it this checkout never had
+	unsigned   bool     // the bookmark's commit is not signed by the key
+	refused    bool     // origin moved since the fetch: jj refuses the push
+	secret     string   // a line of the layers, as they are to be published
+	failQqe    bool     // pacman -Qqe crashes
+	starter    []string // pacman -Qlq omarchy-nvim
+	pkgsHead   string   // the PKGBUILDs' HEAD; the pull moves it to pkgsPulled
 	pkgsPulled string
 	nvimLog    string // git log of the pull under pkgbuilds/omarchy-nvim
 	sudoAsks   bool   // sudo -n fails until sudo -v has run
@@ -110,7 +116,7 @@ func newMachine(t *testing.T) *machine {
 		{Path: filepath.Join(root, "etc/ssh"), Match: "ssh_host_*", Mode: 0o600},
 	}
 
-	m := &machine{t: t, cfg: cfg,
+	m := &machine{t: t, cfg: cfg, originAt: commit,
 		pkgs: map[string]bool{
 			"omarchy-dev": true, "omarchy-settings-dev": true, "hyprland": true,
 			"neovim": true, "nnn": true, "bat-extras": true, "linux-omarchy": true,
@@ -206,6 +212,44 @@ func (m *machine) handle(c run.Cmd) (string, error) {
 		return "", nil
 	case strings.HasPrefix(line, "git -C "+m.cfg.PKGBUILDs+" log ") && strings.HasSuffix(line, " -- pkgbuilds/omarchy-nvim"):
 		return m.nvimLog, nil
+	case strings.Contains(line, " ls-remote origin "):
+		if m.originAt == "" {
+			return "", nil
+		}
+		return m.originAt + "\trefs/heads/master\n", nil
+	case strings.Contains(line, " op log "):
+		return "op1", nil
+	case strings.Contains(line, "--format=%H %G? %GP "):
+		if m.unsigned {
+			return commit + " N \n", nil
+		}
+		return commit + " U " + m.cfg.Signer + "\n", nil
+	case strings.Contains(line, "log -r master@origin -n 1"):
+		if m.originAt == "" {
+			return "", errors.New("Error: Revision `master@origin` doesn't exist")
+		}
+		return m.originAt, nil
+	// What origin has beyond master: strangers, and the old version of ours.
+	case strings.HasPrefix(line, "git -C "+m.cfg.Fork+" rev-list "+m.originAt+" ") && m.originAt != commit:
+		return strings.Join(append([]string{m.originAt}, m.strangers...), "\n"), nil
+	case strings.Contains(line, " evolog -r ::"+commit):
+		return commit + "\n" + m.originAt + "\n", nil
+	case strings.Contains(line, " log --no-walk=unsorted "):
+		return strings.Join(a[6:], "\n"), nil
+	case strings.Contains(line, "--format=%G? %GP "):
+		if m.unsigned {
+			return "N \n", nil
+		}
+		return "U " + m.cfg.Signer + "\n", nil
+	case c.Name == "tar" && strings.Contains(line, "/onsen-scan."):
+		write(m.t, filepath.Join(a[len(a)-1], "onsen/hosts/box/host"), "lead\n"+m.secret+"\n")
+		return "", nil
+	case strings.Contains(line, " git push "):
+		if m.refused {
+			return "", errors.New("exit status 1")
+		}
+		m.originAt = commit
+		return "", nil
 	case strings.Contains(line, "log -r @ & master::"):
 		if m.offBook {
 			return "", nil
@@ -1507,6 +1551,15 @@ func TestLayersReadAgainAfterTheRebase(t *testing.T) {
 	}
 }
 
+func (m *machine) upstreamLogs() (logs []string) {
+	for _, line := range m.f.Matching("git -C " + m.cfg.Fork + " log") {
+		if !strings.Contains(line, "%G?") { // the signatures'
+			logs = append(logs, line)
+		}
+	}
+	return logs
+}
+
 // A file a layer carries in place of the base's never conflicts in a
 // rebase, so upstream's changes to it are shown after a fetch that brings
 // them, as for the Neovim copy.
@@ -1538,6 +1591,19 @@ func TestUpstreamChangesUnderAnOverrideShown(t *testing.T) {
 		t.Errorf("a path upstream did not change was reported:\n%s", o)
 	}
 
+	// Another machine's layer counts too: no other machine fetches upstream.
+	m = newMachine(t)
+	write(t, filepath.Join(m.cfg.Fork, "onsen/hosts/lap/tree/config/hypr/monitors.lua"), "lap's\n")
+	write(t, filepath.Join(m.cfg.Fork, "onsen/features/laptop/tree/config/hypr/monitors.lua"), "a laptop's\n")
+	m.upstreamAt, m.upstreamFetched = "old", "new"
+	m.overrideLog = map[string]string{"config/hypr/monitors.lua": "+-- scale 2\n"}
+	if u, err = m.update(false); err != nil {
+		t.Fatal(err)
+	}
+	if !strings.Contains(out(u), "features/laptop, hosts/lap carry copies of their own") {
+		t.Errorf("a change under another machine's layer was not shown:\n%s", out(u))
+	}
+
 	// The report comes before anything can stop the run: a conflict
 	// still shows it.
 	m = newMachine(t)
@@ -1551,7 +1617,7 @@ func TestUpstreamChangesUnderAnOverrideShown(t *testing.T) {
 	if !strings.Contains(out(u), "+-- scale 2") {
 		t.Errorf("a conflict hid the report:\n%s", out(u))
 	}
-	logs := m.f.Matching("git -C " + m.cfg.Fork + " log")
+	logs := m.upstreamLogs()
 	if len(logs) == 0 || !strings.Contains(logs[0], " old..new -- ") {
 		t.Errorf("logs %q", logs)
 	}
@@ -1562,7 +1628,7 @@ func TestUpstreamChangesUnderAnOverrideShown(t *testing.T) {
 	if _, err := m.update(false); err != nil {
 		t.Fatal(err)
 	}
-	if got := m.f.Matching("git -C " + m.cfg.Fork + " log"); len(got) != 0 {
+	if got := m.upstreamLogs(); len(got) != 0 {
 		t.Errorf("logs with nothing overridden: %q", got)
 	}
 
@@ -1574,7 +1640,7 @@ func TestUpstreamChangesUnderAnOverrideShown(t *testing.T) {
 	if u, err = m.update(false); err != nil {
 		t.Fatal(err)
 	}
-	if strings.Contains(out(u), "scale 2") || len(m.f.Matching("git -C "+m.cfg.Fork+" log")) != 0 {
+	if strings.Contains(out(u), "scale 2") || len(m.upstreamLogs()) != 0 {
 		t.Errorf("an unmoved upstream was reported:\n%s", out(u))
 	}
 }

@@ -13,7 +13,7 @@
 ## At a glance
 
 **One command keeps it current**
-- `onsen update` rebases the edition onto upstream Quattro, then builds, signs and installs it.
+- `onsen update` brings a machine current: the lead rebases the edition onto upstream Quattro, builds, signs and installs it, and pushes it; every other machine builds and installs what the lead pushed.
 - It stops before it overwrites anything you changed by hand.
 - A rebuilt machine comes back as itself, with the same tailnet node, SSH host keys, Syncthing device and Bluetooth pairings.
 - `onsen diff` and `onsen identity` show exactly where a machine stands.
@@ -50,7 +50,7 @@
 To run the edition as it is:
 
 1. Install stock Omarchy Quattro.
-2. On the lead, make the machine's host file and push it: `onsen host new <name>`.
+2. On the lead, make the machine's host file with `onsen host new <name>`, then run `onsen update`, which pushes it.
 3. With the YubiKey inserted, download `bootstrap.sh` from this repo and run it. It ends with the first `onsen update`.
 4. Reboot when it offers, then run `onsen update` once more. The second run finds no drift.
 
@@ -68,7 +68,7 @@ This section is written for agents and for anyone who wants the whole story. The
 
 The other verbs:
 - `onsen` alone will show the machine's status (for now it prints where to go instead).
-- `onsen update --check` runs only the drift check below and reports the fork's state, changing nothing.
+- `onsen update --check` runs only the drift check below, reports the fork's state and says what a run would fetch, build and push, changing nothing.
 - `onsen diff` shows, as diffs, every shipped file whose live copy differs from the edition's, the files on `default/onsen/drift-ignore` included, and names the local files below an ignored path. That is the drift the check does not stop on, which an app rewrote and a rebuild would lose, so a change worth keeping can be carried into the fork by hand (`--ignored` for those alone, `--names` without the diffs).
 - `onsen identity` shows the machine's identity files beside their copies.
 - `onsen compose` shows what this machine's layers make of the fork (below).
@@ -81,8 +81,8 @@ The other verbs:
 
 It also stops if a package is explicitly installed that neither Quattro's install lists nor `default/onsen/packages` declares. Stock `omarchy` and `omarchy-settings` are allowed, since the same run replaces them.
 
-**What a run does, in order.**
-1. Rebases these commits onto upstream Quattro (they are pushed, so jj would call them immutable; the rebase overrides that) and stops on a conflict.
+**What a run does, in order.** The lead ends its run by pushing `master`, just before the reboot is offered.
+1. On the lead, rebases these commits onto upstream Quattro (they are pushed, so jj would call them immutable; the rebase overrides that) and stops on a conflict. On any other machine, moves the checkout to `origin`'s commit instead, and does it before the checks above ([The lead and its followers](#the-lead-and-its-followers)).
 2. Pulls upstream's PKGBUILDs and shows, as patches, what changed under `pkgbuilds/omarchy-nvim` since the last run. That is the Neovim config this edition carries a copy of in `config/nvim`, so an idea there is copied over by hand or left, never merged.
 3. Builds `omarchy-dev` and `omarchy-settings-dev` from this tree with upstream's PKGBUILDs (`~/src/kingland.io/omarchy-pkgs`), signs them with the YubiKey, and publishes them to the local `[onsen]` repository at `/var/lib/omarchy-onsen`. `[onsen]` is kept the first repository, since `[omarchy]` carries packages with the same names.
 4. Removes the packages the edition takes away and runs the stock `omarchy update` unattended.
@@ -111,7 +111,7 @@ onsen/hosts/<name>/{host,packages,services,drift-ignore,tree/}
 ```
 
 - **The host** is `/etc/hostname`, matched against `onsen/hosts/` (`--host` names another to look at, on `compose`, `diff`, `identity` and `update --check`; an update, and `identity --capture`, refuse any name but the machine's own). The platform is `omarchy-hw-platform`'s answer.
-- **The host file** (`onsen/hosts/<name>/host`) is in the format of `default/onsen/services`: `#` comments, a `lead` line for the machine that rebases, and a `feature <name>` line for each feature, in the order they apply. A feature's `about` is one line saying what it is.
+- **The host file** (`onsen/hosts/<name>/host`) is in the format of `default/onsen/services`: `#` comments, a `lead` line for the machine that rebases and pushes, and a `feature <name>` line for each feature, in the order they apply. A feature's `about` is one line saying what it is.
 - **A new machine's host file** is made on the lead, before the machine has the edition: `onsen host new <name>` lists the features, asks which to switch on (`--feature` answers instead), writes the file, shows what the machine will get (`--platform` for another platform's), and commits that one file. `master` moves to the commit when the working copy sits directly on it. It refuses to run anywhere but the lead, because a commit made on another machine has no way into the fork.
 - **The platform** decides three things besides its layer. The package check allows the names on Quattro's install lists for it (on x86 the base, x86-only and hardware lists; on ARM what `omarchy-pkg-defaults` prints, plus ARM's hardware list). The first run writes pacman's edge configuration from upstream's directory for it (`default/pacman` on x86, `default/pacman/aarch64` and `default/pacman/aarch64-apple` on ARM), each of which carries the `[onsen]` section, edited in place so a rebase merges upstream's changes to it. And a declared package that no repository of it has is named, with the layer and file that declare it, before any missing declared package is installed. A platform onsen does not know stops the run.
 - **Lists add up.** Each layer's `packages`, `services` and `drift-ignore` add to the base's in `default/onsen/`, and a list named `<list>.<platform>` (`packages.aarch64`) is read only on that platform. For packages a later layer wins: `-name` takes away what an earlier layer declared, and a declaration brings back what an earlier one took away.
@@ -119,9 +119,18 @@ onsen/hosts/<name>/{host,packages,services,drift-ignore,tree/}
 - **`onsen compose`** prints the composition: the layers, the declared packages, removals, services and drift-ignore lines, and every path a layer replaces. `--out <dir>` writes the composed tree instead, `--commit <rev>` reads everything from that commit rather than the working copy, and `--platform` looks at another platform's from here.
 - **No secrets.** The repository is public, and a layer is where a machine's own details go. `go test ./internal/secrets` reads everything under `onsen/`, the trees included, and fails on private keys, the common token shapes, and long random values given to a name like password or token, naming the file and line and never the value. `internal/secrets/allow` lets one finding pass, with a reason. The GitHub workflows run neither this nor the other Go tests: they run where a change is reviewed.
 
+### The lead and its followers
+
+One machine leads: the one whose host file says `lead`. Only it rebases onto upstream, so there is one `master`, and what the others install has been built and run once already.
+
+- **The lead's `onsen update`** first looks at `origin`, before fetching anything from it, and stops if it holds commits this checkout does not know, because the rebase and the push would discard them. (After a rebase that was not pushed, `origin` still holds the old versions of our own commits. jj remembers those, so they stop nothing.) It also stops on any commit of ours without the edition key's signature, since the rebase signs what it rewrites. It then does the whole update, and when that ends with no problem it pushes `master`: exactly the commit it installed, signed, and with every commit's layers scanned for secrets, and only if every machine's host file can be read. A push jj refuses because `origin` moved meanwhile is reported and not forced. Nothing is pushed after a stop or a problem.
+- **A follower's `onsen update`** looks at `origin` and never at upstream. It moves its checkout to `master@origin` once that commit is shown to carry a good signature by the edition's key, and builds it. It does this before the drift check, since what settles a follower's drift is a commit made on the lead. It stops, moving nothing, on commits made in its own checkout (`--local` builds those on `master`, on that machine alone), on a commit without that signature, and when `origin` has gone back to an earlier commit.
+- **`onsen update --check`** asks both remotes, moves nothing, and says which kind a machine is, how far it is behind, and what a run would push or build.
+- Every machine still builds and signs its own packages, so an update needs the card on any of them. Upstream's `omarchy-pkgs` is not pinned: a follower builds with the PKGBUILDs it pulls that day.
+
 ### Bringing a machine onto the edition
 
-First make the machine's host file, on the lead (`onsen host new <name>`), and push it. Then, on a fresh install of stock Quattro with that hostname, with the YubiKey inserted:
+First make the machine's host file, on the lead (`onsen host new <name>`), and run `onsen update` there, which pushes it. Then, on a fresh install of stock Quattro with that hostname, with the YubiKey inserted:
 
 ```
 curl -fsSLO https://raw.githubusercontent.com/lkingland/onsen/master/bootstrap.sh

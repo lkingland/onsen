@@ -90,7 +90,9 @@ type Config struct {
 	Bookmark  string // master
 	Remote    string // upstream
 	Upstream  string // quattro@upstream
+	Origin    string // origin
 	Key       string // the signing key: 7DB461E762F282F9!
+	Signer    string // its primary key's fingerprint, as a commit's signature names it
 	RepoDir   string // /var/lib/omarchy-onsen
 	RepoName  string // onsen
 	Home      string
@@ -120,7 +122,9 @@ func Defaults(home, user string) Config {
 		Bookmark:       "master",
 		Remote:         "upstream",
 		Upstream:       "quattro@upstream",
+		Origin:         "origin",
 		Key:            "7DB461E762F282F9!",
+		Signer:         "636BA636F68745C4BAAEC94BBD4AFF90A059D17A",
 		RepoDir:        "/var/lib/omarchy-onsen",
 		RepoName:       "onsen",
 		Home:           home,
@@ -151,8 +155,14 @@ type Updater struct {
 	// Keepalive is how often the run refreshes sudo's timestamp; zero means
 	// a minute.
 	Keepalive time.Duration
+	// Local lets a follower build commits of its own checkout's that origin
+	// does not have.
+	Local bool
 
 	problems []string
+	// untouched is what a stop before the build says of the machine, once
+	// that is not simply that nothing was changed.
+	untouched string
 	// layers is this machine's composition of the fork's checkout, read
 	// by readLayers; every reader of the checkout goes through it.
 	layers         *layers.Stack
@@ -260,7 +270,7 @@ func (u *Updater) declaredBy(name string) string {
 }
 
 func (u *Updater) fork() fork.Fork {
-	return fork.Fork{Run: u.Run, Dir: u.Fork, Bookmark: u.Bookmark, Remote: u.Remote, Upstream: u.Upstream}
+	return fork.Fork{Run: u.Run, Dir: u.Fork, Bookmark: u.Bookmark, Remote: u.Remote, Upstream: u.Upstream, Origin: u.Origin}
 }
 
 // channel is pacman's configuration here, with the fork's edge templates for
@@ -306,11 +316,6 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 	if !exists(filepath.Join(u.PKGBUILDs, "pkgbuilds/omarchy-dev/PKGBUILD")) {
 		return fmt.Errorf("no upstream PKGBUILDs at %s (clone omacom-io/omarchy-pkgs there)", u.PKGBUILDs)
 	}
-	if err := u.readLayers(ctx); err != nil {
-		return err
-	}
-	u.say("This is %s on %s: %s.", u.layers.Host.Name, u.layers.Platform, strings.Join(u.layers.Names(), ", "))
-
 	if !check {
 		if err := u.itself(); err != nil {
 			return err
@@ -320,6 +325,27 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 			return err
 		}
 		defer unlock()
+	}
+	err := u.readLayers(ctx)
+	var commit string // what to build, once it is known and checked out
+	if err != nil {
+		if check || u.host == "" || u.platform == "" || layers.SaysLead(u.Fork, u.host) {
+			return err
+		}
+		// A machine whose host file is not here yet, or cannot be read. What
+		// settles either is a commit made on the lead, so it follows first,
+		// or it would stop here at every run.
+		u.say("%v.", err)
+		if commit, err = u.catchUp(ctx); err != nil {
+			return err
+		}
+	}
+	u.say("This is %s on %s: %s.", u.layers.Host.Name, u.layers.Platform, strings.Join(u.layers.Names(), ", "))
+	lead := u.layers.Host.Lead
+	if lead && u.Local {
+		return errors.New("--local is for a machine that follows; this one leads, and builds its own checkout as it is")
+	}
+	if !check {
 		defer u.keepSudo(ctx)()
 	}
 
@@ -349,44 +375,45 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 		}
 	}
 
-	// --- 1. Drift ---
-	if err := u.drift(ctx); err != nil {
-		return err
-	}
-
-	// --- Fork state ---
-	f := u.fork()
-	dirty, err := f.Dirty(ctx)
-	if err != nil {
-		return err
-	}
-	onBookmark := f.OnBookmark(ctx)
 	if check {
-		return u.report(dirty, onBookmark)
-	}
-	if len(dirty) > 0 {
-		list(u.Err, dirty)
-		return errors.New("fork working copy is dirty. Commit or park it first; a rebase would snapshot it")
-	}
-	if !onBookmark {
-		return fmt.Errorf("fork working copy is not %s. jj new %s, then run again", u.Bookmark, u.Bookmark)
-	}
-
-	// --- 2. Rebase ---
-	commit, err := u.rebase(ctx)
-	if err != nil {
-		return err
-	}
-	// onsen installs itself again first: a host file a newer onsen
-	// writes may not read with this build, and the new build reads the
-	// layers from scratch at its own start.
-	if u.Self != nil {
-		if err := u.Self.Update(ctx, u, commit); err != nil {
+		stop, err := u.wouldDo(ctx)
+		if err != nil {
 			return err
 		}
+		if err := u.drift(ctx); err != nil {
+			return err
+		}
+		return u.report(ctx, stop)
 	}
-	if err := u.readLayers(ctx); err != nil {
-		return err
+
+	// --- 1 and 2. Drift, and the commit to build ---
+	if lead {
+		if err := u.drift(ctx); err != nil {
+			return err
+		}
+		if err := u.ready(ctx); err != nil {
+			return err
+		}
+		if commit, err = u.rebase(ctx); err != nil {
+			return err
+		}
+		if err := u.takeUp(ctx, commit); err != nil {
+			return err
+		}
+	} else {
+		// Origin first: what settles this machine's drift is a commit made
+		// on the lead, and it has to get here to be read.
+		if commit == "" {
+			if commit, err = u.catchUp(ctx); err != nil {
+				return err
+			}
+		}
+		if err := u.drift(ctx); err != nil {
+			return err
+		}
+		if err := u.pullPKGBUILDs(ctx); err != nil {
+			return err
+		}
 	}
 
 	// --- 3. Build and publish ---
@@ -421,9 +448,15 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 	}
 	if len(u.problems) == 0 {
 		u.say("Update complete: %s.", version)
+		if lead {
+			u.push(ctx, commit)
+		}
 	} else {
 		u.say("Update to %s finished, with problems:", version)
 		list(u.Out, u.problems)
+		if lead {
+			u.say("Nothing was pushed to %s.", u.Origin)
+		}
 	}
 
 	// The update ran unattended, so a reboot it needs is offered here, last.
@@ -432,6 +465,53 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 		return ExitCode(1)
 	}
 	return nil
+}
+
+// ready is an error unless the checkout is clean and on the bookmark, so
+// that moving it takes nothing along and leaves nothing behind.
+func (u *Updater) ready(ctx context.Context) error {
+	f := u.fork()
+	if err := f.Settled(ctx); err != nil {
+		return err
+	}
+	dirty, err := f.Dirty(ctx)
+	if err != nil {
+		return err
+	}
+	if len(dirty) > 0 {
+		list(u.Err, dirty)
+		return errors.New("fork working copy is dirty. Commit or park it first; a rebase would snapshot it")
+	}
+	if !f.OnBookmark(ctx) {
+		return fmt.Errorf("fork working copy is not %s. jj new %s, then run again", u.Bookmark, u.Bookmark)
+	}
+	return nil
+}
+
+// catchUp puts a follower's checkout on the commit to build, and this run
+// with it.
+func (u *Updater) catchUp(ctx context.Context) (string, error) {
+	if err := u.ready(ctx); err != nil {
+		return "", err
+	}
+	commit, err := u.follow(ctx)
+	if err != nil {
+		return "", err
+	}
+	u.untouched = "Nothing but the fork's checkout was changed"
+	return commit, u.takeUp(ctx, commit)
+}
+
+// takeUp carries on from commit, now checked out. onsen installs itself
+// again first: a host file a newer onsen writes may not read with this
+// build, and the new build reads the layers from scratch at its own start.
+func (u *Updater) takeUp(ctx context.Context, commit string) error {
+	if u.Self != nil {
+		if err := u.Self.Update(ctx, u, commit); err != nil {
+			return err
+		}
+	}
+	return u.readLayers(ctx)
 }
 
 // problem records a failure that must not stop the run: the run finishes,
@@ -507,25 +587,25 @@ func (u *Updater) drift(ctx context.Context) error {
 	u.say("Checking ~/.config, ~/.gnupg, ~/.ssh, and the installed packages against the edition.")
 	trees, err := u.trees()
 	if err != nil {
-		return fmt.Errorf("the config check failed: %w. Nothing was changed", err)
+		return fmt.Errorf("the config check failed: %w. %s", err, u.unchanged())
 	}
 	drift, err := skel.Check(trees)
 	if err != nil {
-		return fmt.Errorf("the config check failed: %w. Nothing was changed", err)
+		return fmt.Errorf("the config check failed: %w. %s", err, u.unchanged())
 	}
 	set, err := u.declared()
 	if err != nil {
-		return fmt.Errorf("the package check failed: %w. Nothing was changed", err)
+		return fmt.Errorf("the package check failed: %w. %s", err, u.unchanged())
 	}
 	undeclared, err := u.pacman().Undeclared(ctx, set)
 	if err != nil {
-		return fmt.Errorf("the package check failed: %w. Nothing was changed", err)
+		return fmt.Errorf("the package check failed: %w. %s", err, u.unchanged())
 	}
 	for _, p := range undeclared {
 		drift = append(drift, "undeclared "+p)
 	}
 	if len(drift) > 0 {
-		fmt.Fprintln(u.Err, "==> This machine differs from the edition. Nothing was changed.")
+		fmt.Fprintf(u.Err, "==> This machine differs from the edition. %s.\n", u.unchanged())
 		list(u.Err, drift)
 		list(u.Err, []string{
 			"Commit each change to the fork (a package goes in default/onsen/packages),",
@@ -539,7 +619,13 @@ func (u *Updater) drift(ctx context.Context) error {
 
 // report is the fork's state for a check run; it fails when an update
 // would refuse to start.
-func (u *Updater) report(dirty []string, onBookmark bool) error {
+func (u *Updater) report(ctx context.Context, stop error) error {
+	f := u.fork()
+	dirty, err := f.Dirty(ctx)
+	if err != nil {
+		return err
+	}
+	onBookmark := f.OnBookmark(ctx)
 	if len(dirty) == 0 {
 		u.say("Fork working copy is clean.")
 	} else {
@@ -560,15 +646,28 @@ func (u *Updater) report(dirty []string, onBookmark bool) error {
 	default:
 		u.say("Published: %s.", version)
 	}
+	if stop != nil {
+		return fmt.Errorf("a run would stop: %w", stop)
+	}
 	if len(dirty) > 0 || !onBookmark {
 		return ExitCode(1)
 	}
 	return nil
 }
 
-// rebase is step 2. It returns the bookmark's commit.
+func (u *Updater) unchanged() string {
+	if u.untouched != "" {
+		return u.untouched
+	}
+	return "Nothing was changed"
+}
+
+// rebase is the lead's step 2. It returns the bookmark's commit.
 func (u *Updater) rebase(ctx context.Context) (string, error) {
 	f := u.fork()
+	if err := u.compareOrigin(ctx); err != nil {
+		return "", err
+	}
 	upstreamWas := f.UpstreamCommit(ctx)
 	u.say("Fetching %s.", u.Remote)
 	if err := f.Fetch(ctx); err != nil {
@@ -578,7 +677,7 @@ func (u *Updater) rebase(ctx context.Context) (string, error) {
 	// run sees no movement, so a report held back would be lost.
 	upstreamNow := f.UpstreamCommit(ctx)
 	if upstreamWas != "" && upstreamNow == "" {
-		u.say("Could not read %s after the fetch, so upstream's changes under this machine's layers are not shown.", u.Upstream)
+		u.say("Could not read %s after the fetch, so upstream's changes under the layers are not shown.", u.Upstream)
 	}
 	if err := u.overriddenChanges(ctx, upstreamWas, upstreamNow); err != nil {
 		return "", err
@@ -590,6 +689,13 @@ func (u *Updater) rebase(ctx context.Context) (string, error) {
 	if len(conflicts) > 0 {
 		list(u.Err, conflicts)
 		return "", fmt.Errorf("%s has conflicts. Resolve them, then run again", u.Bookmark)
+	}
+	was, err := f.Commit(ctx)
+	if err != nil {
+		return "", err
+	}
+	if err := u.allOurs(ctx, f, was, upstreamWas, upstreamNow); err != nil {
+		return "", err
 	}
 	behind, err := f.Behind(ctx)
 	if err != nil {
@@ -610,13 +716,17 @@ func (u *Updater) rebase(ctx context.Context) (string, error) {
 	} else {
 		u.say("Already on %s.", u.Upstream)
 	}
-	u.say("Updating upstream's PKGBUILDs.")
 	before := u.pkgsHead(ctx)
-	if err := u.Run.Run(ctx, run.C("git", "-C", u.PKGBUILDs, "pull", "--ff-only", "--quiet")); err != nil {
+	if err := u.pullPKGBUILDs(ctx); err != nil {
 		return "", err
 	}
 	u.upstreamChanges(ctx, before)
 	return f.Commit(ctx)
+}
+
+func (u *Updater) pullPKGBUILDs(ctx context.Context) error {
+	u.say("Updating upstream's PKGBUILDs.")
+	return u.Run.Run(ctx, run.C("git", "-C", u.PKGBUILDs, "pull", "--ff-only", "--quiet"))
 }
 
 // Watched is what upstream keeps in its PKGBUILDs that this edition carries
@@ -654,7 +764,9 @@ func (u *Updater) upstreamChanges(ctx context.Context, before string) {
 }
 
 // overriddenChanges prints each upstream commit between before and after
-// that touches a path a layer of this machine carries, patch included. A
+// that touches a path any layer in the fork carries, patch included, the
+// other machines' among them: only the lead fetches upstream, so no other
+// machine would show it. A
 // file a layer replaces never conflicts in a rebase, so nothing else shows
 // upstream's change to it; it is the glance at upstream's ideas that
 // Watched is for the Neovim copy. Every path a layer's tree/ holds is
@@ -664,11 +776,16 @@ func (u *Updater) overriddenChanges(ctx context.Context, before, after string) e
 	if before == "" || after == "" || before == after {
 		return nil
 	}
-	paths, err := u.layers.Tree()
+	paths, err := layers.AllTrees(u.Fork)
 	if err != nil {
 		return err
 	}
-	for _, path := range paths {
+	for _, o := range paths {
+		path := o.Path
+		carry := strings.Join(o.Layers, ", ") + " carries its own copy"
+		if len(o.Layers) > 1 {
+			carry = strings.Join(o.Layers, ", ") + " carry copies of their own"
+		}
 		out, err := u.Run.Output(ctx, run.Cmd{Name: "git", Args: []string{"-C", u.Fork, "log", "--no-color", "--reverse", "-p", before + ".." + after, "--", path}, Quiet: true})
 		if err != nil {
 			u.say("Could not read upstream's changes to %s: %v", path, err)
@@ -677,7 +794,7 @@ func (u *Updater) overriddenChanges(ctx context.Context, before, after string) e
 		if strings.TrimSpace(out) == "" {
 			continue
 		}
-		u.say("Upstream changed %s since the last run. A layer of this machine carries its own copy (onsen compose lists them); copy over what is worth it.", path)
+		u.say("Upstream changed %s since the last run. %s; copy over what is worth it.", path, carry)
 		fmt.Fprintln(u.Out, strings.TrimRight(out, "\n"))
 	}
 	return nil

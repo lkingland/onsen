@@ -64,7 +64,9 @@ func TestAnUnknownPlatformChangesNothing(t *testing.T) {
 				t.Fatalf("err %v, want the platform named", err)
 			}
 			for _, line := range m.f.Lines() {
-				if line != "omarchy-hw-platform" && line != "sudo -n true" {
+				looks := tc.check && (strings.Contains(line, "--ignore-working-copy log ") ||
+					strings.Contains(line, " ls-remote ") || strings.Contains(line, " cat-file -e ") || strings.Contains(line, " rev-list "))
+				if line != "omarchy-hw-platform" && line != "sudo -n true" && !looks {
 					t.Errorf("ran %q", line)
 				}
 			}

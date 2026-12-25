@@ -319,7 +319,7 @@ const (
 )
 
 func updateCmd(stdout io.Writer) *cobra.Command {
-	var check bool
+	var check, local bool
 	var fork, pkgbuilds, host string
 	cmd := &cobra.Command{
 		Use:   "update",
@@ -327,14 +327,25 @@ func updateCmd(stdout io.Writer) *cobra.Command {
 		Long: `Bring this machine fully up to date from every source: the fork's own
 commits, upstream Omarchy Quattro, and every package.
 
+The machine whose host file says lead rebases the fork onto upstream,
+installs the result, and pushes it to origin. Every other machine follows:
+it installs exactly the commit origin has, once it is shown to be signed by
+the edition's key, and neither rebases nor pushes.
+
   1. Drift: stop, changing nothing, if config the edition ships was edited
      by hand or a package was installed that the edition does not declare.
-  2. Rebase the fork onto upstream Quattro; a conflict stops the run.
+     (A follower's checkout has moved by then: see 2.)
+  2. Rebase the fork onto upstream Quattro; a conflict stops the run, and
+     so do commits on origin that this checkout does not know, and commits
+     of ours that the edition's key did not sign.
      If that changed onsen itself, install onsen again and carry on as the
-     new build. Show upstream's changes to every file a layer of this
-     machine carries in place of the base's. Pull upstream's PKGBUILDs and
+     new build. Show upstream's changes to every file a layer carries in
+     place of the base's, any machine's. Pull upstream's PKGBUILDs and
      show what changed under pkgbuilds/omarchy-nvim, the Neovim config
      this edition carries a copy of.
+     A follower does this step first, before the drift check: it looks
+     at origin and moves its checkout there. Commits made in its own checkout
+     stop it, unless --local says to build them.
   3. Build, sign, and publish the edition's packages to [onsen].
   4. Point pacman at [onsen] first; remove what the edition takes away.
   5. Run omarchy update unattended, then install the declared packages,
@@ -342,10 +353,15 @@ commits, upstream Omarchy Quattro, and every package.
      ~/state/identity/<host> into step (onsen identity --help).
   6. Copy the edition's config into ~/.config, ~/.gnupg, and ~/.ssh, then
      enable the declared services, so a unit the config ships is in place.
+  7. On the lead, if the run had no problem: scan the layers for secrets,
+     check that every host file can be read,
+     then push the fork to origin. A push that is refused is reported, and
+     is not forced.
 Last, offer the reboot the update needs, if any. sudo is asked for once,
 up front, and kept fresh for the whole run.
 
---check runs step 1 only and reports the fork's state.`,
+--check runs the drift check only, reports the fork's state, and says what
+a run would fetch, build and push. It moves nothing.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := defaults(fork, pkgbuilds, host)
@@ -360,6 +376,7 @@ up front, and kept fresh for the whole run.
 				Err:    cmd.ErrOrStderr(),
 				Now:    time.Now,
 				Getenv: os.Getenv,
+				Local:  local,
 				Self: &update.Self{
 					Current: update.Source,
 					Reexec: func(path, extra string) error {
@@ -371,6 +388,7 @@ up front, and kept fresh for the whole run.
 		},
 	}
 	cmd.Flags().BoolVar(&check, "check", false, "check for drift and report the fork's state; change nothing")
+	cmd.Flags().BoolVar(&local, "local", false, "on a machine that follows, build its checkout's own commits too")
 	cmd.Flags().StringVar(&fork, "fork", "", "the fork's checkout (default ~/src/kingland.io/onsen)")
 	cmd.Flags().StringVar(&pkgbuilds, "pkgbuilds", "", "upstream's omarchy-pkgs checkout (default ~/src/kingland.io/omarchy-pkgs)")
 	cmd.Flags().StringVar(&host, hostFlag, "", hostUsage)

@@ -60,7 +60,7 @@ func checkName(kind, name string) error {
 // Host is a host file, read.
 type Host struct {
 	Name     string
-	Lead     bool     // the machine that makes new hosts (onsen host new)
+	Lead     bool     // the machine that rebases, pushes, and makes new hosts
 	Features []string // in the order they apply
 }
 
@@ -141,6 +141,38 @@ func (e *NoHostError) Error() string { return fmt.Sprintf("no host %q: %s is mis
 
 // readHost reads onsen/hosts/<name>/host. Every error names the file and
 // the line.
+// CheckHosts is an error if any host's file under root cannot be read.
+func CheckHosts(root string) error {
+	entries, err := os.ReadDir(filepath.Join(root, dir, "hosts"))
+	if err != nil && !errors.Is(err, fs.ErrNotExist) {
+		return err
+	}
+	var bad []error
+	for _, e := range entries {
+		if e.IsDir() {
+			_, err := readHost(root, e.Name())
+			bad = append(bad, err)
+		}
+	}
+	return errors.Join(bad...)
+}
+
+// SaysLead reports whether a host's file has a lead line, whatever else in
+// it cannot be read.
+func SaysLead(root, name string) bool {
+	data, err := os.ReadFile(filepath.Join(root, dir, "hosts", name, "host"))
+	if err != nil {
+		return false
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line, _, _ = strings.Cut(line, "#")
+		if strings.TrimSpace(line) == "lead" {
+			return true
+		}
+	}
+	return false
+}
+
 func readHost(root, name string) (Host, error) {
 	hdir := filepath.Join(dir, "hosts", name)
 	if info, err := os.Stat(filepath.Join(root, hdir)); err != nil || !info.IsDir() {
@@ -401,6 +433,36 @@ func (s *Stack) Tree() ([]string, error) {
 		out = append(out, rel)
 	}
 	sort.Strings(out)
+	return out, err
+}
+
+// AllTrees is every repo-relative path that any layer under root carries,
+// whichever machine it is for, sorted by path, with the layers that do.
+func AllTrees(root string) ([]Override, error) {
+	all := &Stack{Root: root, Layers: []Layer{{Name: "base"}}}
+	for _, kind := range kinds {
+		entries, err := os.ReadDir(filepath.Join(root, dir, kind))
+		if err != nil && !errors.Is(err, fs.ErrNotExist) {
+			return nil, err
+		}
+		for _, e := range entries {
+			if e.IsDir() {
+				all.Layers = append(all.Layers, Layer{Name: kind + "/" + e.Name(), Dir: filepath.Join(root, dir, kind, e.Name())})
+			}
+		}
+	}
+	holders := map[string][]string{}
+	err := all.entries(func(l Layer, rel string, d fs.DirEntry) error {
+		if !d.IsDir() {
+			holders[rel] = append(holders[rel], l.Name)
+		}
+		return nil
+	})
+	out := make([]Override, 0, len(holders))
+	for rel, names := range holders {
+		out = append(out, Override{Path: rel, Layers: names})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Path < out[j].Path })
 	return out, err
 }
 

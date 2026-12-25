@@ -18,6 +18,10 @@ type Fork struct {
 	Bookmark string // our commits: master
 	Remote   string // upstream's remote: upstream
 	Upstream string // the revision we sit on: quattro@upstream
+	Origin   string // where the bookmark is published: origin
+	// Op, when set, is the jj operation that jjStill reads, so that several
+	// answers are of one moment, whatever anyone else does meanwhile.
+	Op string
 }
 
 func (f Fork) jj(args ...string) run.Cmd {
@@ -27,7 +31,11 @@ func (f Fork) jj(args ...string) run.Cmd {
 // jjStill is jj without snapshotting the working copy: a snapshot would sign
 // a commit with the card.
 func (f Fork) jjStill(args ...string) run.Cmd {
-	return f.jj(append([]string{"--ignore-working-copy"}, args...)...)
+	still := []string{"--ignore-working-copy"}
+	if f.Op != "" {
+		still = append(still, "--at-op", f.Op)
+	}
+	return f.jj(append(still, args...)...)
 }
 
 func (f Fork) git(args ...string) run.Cmd {
