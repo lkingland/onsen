@@ -1,11 +1,14 @@
 package secrets
 
 import (
+	"flag"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+var allowLines = flag.Bool("allow", false, "print the line that would allow each finding")
 
 func write(t *testing.T, path, body string) {
 	t.Helper()
@@ -26,6 +29,9 @@ func TestTheRealLayersHoldNoSecret(t *testing.T) {
 	}
 	for _, f := range found {
 		t.Errorf("%s", f)
+		if *allowLines {
+			t.Logf("its allow line: %s  # why", f.key())
+		}
 	}
 	// An allow line whose finding is gone is dropped, not kept to rot.
 	allowed, err := parseAllow(allowFile)
@@ -67,6 +73,8 @@ var specimens = []struct{ kind, line, value string }{
 	{"assigned secret", "<token>%s</token>", "Zx8Kq2LmP5vR9tW3yB6n"},
 	{"assigned secret", "secret %s", "3f2a9c1e-7b4d-4e8f-a6c0-d15e92b87f30"},
 	{"assigned secret", "token=%s", "k3v9q1k7m3x9b1n6k5v3"},
+	// Spread less than a mixed value must be, enough for hex.
+	{"assigned secret", "token=%s", "9f86d0817749f86d5a17"},
 	{"assigned secret", "WPA_SECRET = '%s'", "9f86d081884c7d659a2feaa0c55ad015"},
 }
 
@@ -84,10 +92,10 @@ func TestScanNamesEachKindAndNeverTheValue(t *testing.T) {
 			continue
 		}
 		said := found[0].String()
-		if !strings.HasPrefix(said, rel+":2: "+s.kind+" (") {
+		if !strings.HasPrefix(said, rel+":2: "+s.kind) {
 			t.Errorf("said %q, want %s:2: %s", said, rel, s.kind)
 		}
-		if strings.Contains(said, s.value) {
+		if strings.Contains(said, s.value) || strings.Contains(said, found[0].Fingerprint) {
 			t.Errorf("%s: the finding gives the value", s.kind)
 		}
 	}
@@ -138,6 +146,7 @@ func TestScanPassesWhatIsNotASecret(t *testing.T) {
 		"keybinding = super-shift-f12-toggle-window",
 		"secret_file = ~/.config/app/credentials-2026",
 		"-----BEGIN PUBLIC KEY-----",
+		"token_format = release-2026-12-25-a", // letters and digits, but written
 	}, "\n"))
 	found, err := Scan(root)
 	if err != nil || len(found) != 0 {

@@ -23,13 +23,14 @@ type Finding struct {
 	File string // relative to the scan's root
 	Line int
 	Kind string // "private key", "GitHub token", ...
-	// Fingerprint identifies the value without giving it: the start of its
-	// SHA-256.
+	// Fingerprint identifies the value, for the allow file: the start of its
+	// SHA-256. It would confirm a guess at a weak password, so nothing prints
+	// it unasked.
 	Fingerprint string
 }
 
 func (f Finding) String() string {
-	return fmt.Sprintf("%s:%d: %s (%s)", f.File, f.Line, f.Kind, f.Fingerprint)
+	return fmt.Sprintf("%s:%d: %s", f.File, f.Line, f.Kind)
 }
 
 func (f Finding) key() string {
