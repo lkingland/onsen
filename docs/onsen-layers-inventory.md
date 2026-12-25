@@ -67,7 +67,8 @@ Every other edit stays in base (1), or moves through a file of the layer's own (
 - `veracrypt`, `nvtop`, `spotify`, `pandoc-cli` and two lib32 lines are x86-only within their layer.
 - `amd-ucode` is in `platforms/x86`, as the spec says, rather than aurora's host layer, as the plan says.
 - `lib32-vulkan-radeon` and the ROCm builds are aurora's GPU, as the plan's host layer says.
-- `ollama.service` is `inference`, while its CPU-only drop-in is `hamr`'s embedder.
+- `ollama.service` is `inference`'s x86 list (`services.x86`), so the feature's shared lists stay empty until phase 8
+  chooses nimbus's engine. Its CPU-only drop-in is `hamr`'s embedder.
 
 **Phase 3 will need:** `default/pacman/pacman-edge.conf` carries the `[onsen]` repository, but that file is the
 x86 template. `default/pacman/aarch64*/pacman-edge.conf` lack the lines today, and every host builds its own two
@@ -412,7 +413,7 @@ Carry: (1) the edit is for every workstation and stays in base; (2) a file of th
 | `user omarchy-tailscale-receive.service` | base | Taildrop into ~/Downloads, with tailscale. |
 | `user omarchy-bluetooth-reconnect.service` | hosts/aurora | aurora's Magic Trackpad. |
 | `user hamr.service` | hamr | The fleet. |
-| `system ollama.service` | inference | The model server on 11434. The reason on this line, the hamr-memory embedder, is aurora's use of it, and the CPU-only drop-in is in hosts/aurora. |
+| `system ollama.service` | inference, services.x86 | The model server on 11434, in `inference`'s x86 list. The shared list stays empty until phase 8 chooses nimbus's engine. The reason on this line, the hamr-memory embedder, is the CPU-only drop-in, which is `hamr`'s. |
 
 ## Drift-ignore lines (32)
 
