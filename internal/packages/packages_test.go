@@ -69,7 +69,7 @@ local:onsen-matrix  # built by hand from its checkout
 	write(t, filepath.Join(root, "fork/install/omarchy-base.packages"), "hyprland\nbtop # monitor\n")
 	write(t, filepath.Join(root, "fork/install/omarchy-other.packages"), "linux-omarchy\n")
 	write(t, filepath.Join(root, "usr/install/omarchy-x86_64-only.packages"), "intel-ucode\n")
-	s, err := Read(filepath.Join(root, "packages"), filepath.Join(root, "fork/install"), filepath.Join(root, "usr/install"))
+	s, err := Read(filepath.Join(root, "packages"), "x86", filepath.Join(root, "fork/install"), filepath.Join(root, "usr/install"))
 	if err != nil {
 		t.Fatal(err)
 	}

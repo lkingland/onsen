@@ -235,7 +235,7 @@ func (u *Updater) declared() (*packages.Set, error) {
 		return nil, err
 	}
 	// Quattro's install lists are upstream's, read from the base alone.
-	return packages.FromLines(lines, filepath.Join(u.Fork, "install"), u.QuattroInstall)
+	return packages.FromLines(lines, u.layers.Platform, filepath.Join(u.Fork, "install"), u.QuattroInstall)
 }
 
 func (u *Updater) pacman() packages.Pacman { return packages.Pacman{Run: u.Run} }

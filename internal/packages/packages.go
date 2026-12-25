@@ -5,11 +5,10 @@
 // is a repository package, "aur:<name>" for one built from the AUR with yay,
 // "local:<name>" for one built and installed by hand from its own checkout
 // (declared, so it is not drift; never installed from here, and named when
-// it is missing), or "-<name>" for one the edition takes away. Quattro's install lists
-// (omarchy-base, omarchy-x86_64-only, and omarchy-other, which carries the
-// installer's base system and the drivers it picks per machine) are what the
-// installer chose from: allowed, never installed from here, because most of
-// their driver lines are for other hardware.
+// it is missing), or "-<name>" for one the edition takes away. Quattro's
+// install lists for the machine's platform (quattro) are what the installer
+// chose from: allowed, never installed from here, because most of their
+// driver lines are for other hardware.
 //
 // Quattro's lists are read from the fork's checkout and from the installed
 // copy (/usr/share/omarchy/install): between a rebase and the update that
@@ -34,8 +33,64 @@ var Ours = []string{"omarchy-dev", "omarchy-settings-dev"}
 // them; the run that installs ours removes them, so they are not drift.
 var Replaced = []string{"omarchy", "omarchy-settings"}
 
-// quattroLists are Quattro's install lists, by file name without .packages.
-var quattroLists = []string{"omarchy-base", "omarchy-x86_64-only", "omarchy-other"}
+// quattroLists is which of Quattro's install lists (file names without
+// .packages) allow a package on platform, and which names it leaves out: the
+// lists in without, and the names in drop. It is the rule of upstream's
+// bin/omarchy-pkg-defaults, plus the "other" lists, which that script leaves
+// out: they carry the installer's own base system and the drivers it picks
+// per machine. A platform it does not know is an error, never a guess.
+func quattroLists(platform string) (lists, without, drop []string, err error) {
+	switch platform {
+	case "x86":
+		return []string{"omarchy-base", "omarchy-x86_64-only", "omarchy-other"}, nil, nil, nil
+	case "aarch64":
+		lists = []string{"omarchy-base", "omarchy-aarch64"}
+	case "aarch64-apple", "aarch64-qualcomm", "aarch64-n1x", "aarch64-gb10":
+		lists = []string{"omarchy-base", "omarchy-aarch64", "omarchy-" + platform}
+	default:
+		return nil, nil, nil, fmt.Errorf("Quattro's install lists for platform %q are not known", platform)
+	}
+	if platform == "aarch64-apple" {
+		drop = []string{"omarchy-boot-secure"} // Macs boot through m1n1
+	}
+	return append(lists, "omarchy-other-aarch64"), []string{"omarchy-x86_64-only"}, drop, nil
+}
+
+// quattro is every name Quattro's lists in dir allow on platform. A list
+// that is not there adds nothing: a platform with nothing to add has none.
+func quattro(platform, dir string) ([]string, error) {
+	lists, without, drop, err := quattroLists(platform)
+	if err != nil {
+		return nil, err
+	}
+	names := func(lists []string) ([]string, error) {
+		var out []string
+		for _, l := range lists {
+			data, err := os.ReadFile(filepath.Join(dir, l+".packages"))
+			if os.IsNotExist(err) {
+				continue
+			}
+			if err != nil {
+				return nil, err
+			}
+			out = append(out, Names(string(data))...)
+		}
+		return out, nil
+	}
+	all, err := names(lists)
+	if err != nil {
+		return nil, err
+	}
+	left, err := names(without)
+	if err != nil {
+		return nil, err
+	}
+	skip := map[string]bool{}
+	for _, n := range append(left, drop...) {
+		skip[n] = true
+	}
+	return filter(all, func(n string) bool { return !skip[n] }), nil
+}
 
 // Set is the declared set, read from the files.
 type Set struct {
@@ -61,20 +116,20 @@ func Names(data string) []string {
 	return names
 }
 
-// Read reads the declared list at list and Quattro's lists from each of
-// installDirs that has them.
-func Read(list string, installDirs ...string) (*Set, error) {
+// Read reads the declared list at list and Quattro's lists for platform
+// from each of installDirs that has them.
+func Read(list, platform string, installDirs ...string) (*Set, error) {
 	data, err := os.ReadFile(list)
 	if err != nil {
 		return nil, err
 	}
-	return FromLines(Names(string(data)), installDirs...)
+	return FromLines(Names(string(data)), platform, installDirs...)
 }
 
 // FromLines is the declared set of the package lines given (the first
 // word of each, as Names gives them; the composition gives a machine's)
-// and Quattro's lists from each of installDirs that has them.
-func FromLines(lines []string, installDirs ...string) (*Set, error) {
+// and Quattro's lists for platform from each of installDirs that has them.
+func FromLines(lines []string, platform string, installDirs ...string) (*Set, error) {
 	s := &Set{}
 	for _, name := range lines {
 		switch {
@@ -89,16 +144,11 @@ func FromLines(lines []string, installDirs ...string) (*Set, error) {
 		}
 	}
 	for _, dir := range installDirs {
-		for _, l := range quattroLists {
-			data, err := os.ReadFile(filepath.Join(dir, l+".packages"))
-			if os.IsNotExist(err) {
-				continue
-			}
-			if err != nil {
-				return nil, err
-			}
-			s.Quattro = append(s.Quattro, Names(string(data))...)
+		names, err := quattro(platform, dir)
+		if err != nil {
+			return nil, err
 		}
+		s.Quattro = append(s.Quattro, names...)
 	}
 	s.Repo, s.AUR, s.Local, s.Remove, s.Quattro = uniq(s.Repo), uniq(s.AUR), uniq(s.Local), uniq(s.Remove), uniq(s.Quattro)
 	return s, nil
