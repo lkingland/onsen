@@ -213,7 +213,8 @@ func TestAdoptMovesOverNothing(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), flat+"/zz-onsen-test") || !strings.Contains(err.Error(), s.Dir+"/zz-onsen-test") {
 		t.Fatalf("err %v, want both places named", err)
 	}
-	for path, want := range map[string]string{flat + "/zz-onsen-test/two": "two\n", s.Dir + "/zz-onsen-test/two": "newer\n"} {
+	// Refused before the first rename, not on reaching the taken place.
+	for path, want := range map[string]string{flat + "/a-onsen-test/one": "one\n", flat + "/zz-onsen-test/two": "two\n", s.Dir + "/zz-onsen-test/two": "newer\n"} {
 		if body, _ := os.ReadFile(path); string(body) != want {
 			t.Errorf("%s is %q, want %q", path, body, want)
 		}
@@ -248,5 +249,23 @@ func TestAnotherHostsDirectoryIsNotFlat(t *testing.T) {
 		if got != "live" {
 			t.Errorf("%s: %s, want live only", strings.TrimPrefix(path, m), got)
 		}
+	}
+}
+
+// Syncthing marks a shared folder with .stfolder and may keep a .stignore
+// there. Neither is a copy, in the host's directory or beside it.
+func TestSyncthingsOwnFilesAreNotCopies(t *testing.T) {
+	s, _ := store(t)
+	flat := s.Dir
+	s.Dir = filepath.Join(flat, "box")
+	for _, dir := range []string{flat, s.Dir} {
+		write(t, dir+"/.stfolder/syncthing-folder-1.txt", "marker\n", 0o600)
+		write(t, dir+"/.stignore", "x\n", 0o600)
+	}
+	if f := mustFlat(t, s); len(f.Entries) != 0 {
+		t.Errorf("found %q", f.Entries)
+	}
+	if got := scanStates(t, s); len(got) != 0 {
+		t.Errorf("scanned %v", got)
 	}
 }

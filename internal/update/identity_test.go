@@ -84,7 +84,7 @@ func TestAnotherMachinesOldCopiesAreLeftAlone(t *testing.T) {
 		isFile(t, m.cfg.Identity+ssh+pub, "another's pub\n")
 		said := 0
 		for _, line := range strings.Split(out(u), "\n") {
-			if strings.Contains(line, "are not shown to be this machine's") && strings.Contains(line, m.store()) {
+			if strings.Contains(line, "are not shown to be this machine's") && strings.Contains(line, "put their SSH host keys back in /etc/ssh first") {
 				said++
 			}
 		}
@@ -181,5 +181,117 @@ func TestCompareIdentityChangesNothing(t *testing.T) {
 	isFile(t, m.store()+tailscale, "node\n")
 	if m.exists(filepath.Join(m.cfg.Identity, entry)) {
 		t.Error("the old layout is still there")
+	}
+}
+
+// addHost gives the fork another host's file.
+func (m *machine) addHost(t *testing.T, name string) {
+	write(t, filepath.Join(m.cfg.Fork, "onsen/hosts", name, "host"), "# "+name+"\n")
+}
+
+// --host with another machine's name never moves, captures or restores: that
+// would write one machine's keys over another's, or bring it up as the other.
+func TestHostNamingAnotherMachineTouchesNoKeys(t *testing.T) {
+	for _, first := range []bool{true, false} {
+		m, tailscale, ssh := identityBox(t, first)
+		m.addHost(t, "aurora")
+		m.cfg.Host = "aurora"
+		aurora := filepath.Join(m.cfg.Identity, "aurora")
+		write(t, aurora+tailscale, "aurora's node\n")
+		write(t, aurora+ssh+pub, "aurora's pub\n")
+		m.f.Calls = nil
+
+		u, err := m.update(false)
+		if err == nil || !strings.Contains(err.Error(), "this machine is box, not aurora") {
+			t.Fatalf("first %v: update: err %v", first, err)
+		}
+		if got := m.f.Lines(); len(got) != 1 || got[0] != "omarchy-hw-platform" {
+			t.Errorf("first %v: an update ran %q before it refused", first, got)
+		}
+		if err := u.identity(context.Background()); err == nil {
+			t.Errorf("first %v: the identity step ran", first)
+		}
+		u = m.unread()
+		if err := u.CompareIdentity(context.Background(), true); err == nil || !strings.Contains(err.Error(), "this machine is box, not aurora") {
+			t.Errorf("first %v: --capture: err %v", first, err)
+		}
+		if m.exists(tailscale) {
+			t.Error("aurora's node key was restored")
+		}
+		isFile(t, aurora+tailscale, "aurora's node\n")
+		isFile(t, aurora+ssh+pub, "aurora's pub\n")
+
+		// Looking is fine.
+		u = m.unread()
+		if err := u.CompareIdentity(context.Background(), false); err != nil {
+			t.Error(err)
+		}
+		if !strings.Contains(out(u), "differ     "+ssh+pub+"\n") {
+			t.Errorf("does not compare with aurora's:\n%s", out(u))
+		}
+	}
+	// Its own name is no other machine's.
+	m, _, _ := identityBox(t, false)
+	m.cfg.Host = "box"
+	m.mustUpdate(t)
+}
+
+// A rebuilt machine whose only copies are in the old layout: its fresh host
+// keys prove nothing. Doing what the run says loses no key.
+func TestARebuiltMachineFollowingTheMessageKeepsItsKeys(t *testing.T) {
+	m, tailscale, ssh := identityBox(t, true)
+	write(t, ssh+"/ssh_host_ed25519_key", "fresh key\n")
+	write(t, ssh+pub, "fresh pub\n")
+	write(t, m.cfg.Identity+ssh+"/ssh_host_ed25519_key", "key\n")
+	write(t, m.cfg.Identity+ssh+pub, "pub\n")
+	write(t, m.cfg.Identity+tailscale, "node\n")
+	m.mustUpdate(t)
+	isFile(t, m.cfg.Identity+ssh+"/ssh_host_ed25519_key", "key\n")
+
+	write(t, ssh+"/ssh_host_ed25519_key", "key\n")
+	write(t, ssh+pub, "pub\n")
+	m.mustUpdate(t)
+	isFile(t, m.store()+ssh+"/ssh_host_ed25519_key", "key\n")
+	isFile(t, m.store()+tailscale, "node\n")
+}
+
+// What onsen identity says when the old copies are not simply waiting.
+func TestCompareIdentitySaysWhatAnUpdateWouldDo(t *testing.T) {
+	for name, tc := range map[string]struct {
+		change func(t *testing.T, m *machine, tailscale, ssh string)
+		want   []string
+		not    string
+	}{
+		"not ours": {func(t *testing.T, m *machine, tailscale, ssh string) {
+			write(t, m.cfg.Identity+ssh+pub, "another's\n")
+		}, []string{"are not shown to be this machine's", "live only  "}, "The next update"},
+		"both places": {func(t *testing.T, m *machine, tailscale, ssh string) {
+			write(t, m.store()+tailscale, "node\n")
+		}, []string{"The next update will stop", "both hold this machine's copies"}, "The next update moves"},
+		"half done": {func(t *testing.T, m *machine, tailscale, ssh string) {
+			if err := os.MkdirAll(m.store(), 0o700); err != nil {
+				t.Fatal(err)
+			}
+		}, []string{"The next update moves", "They are not compared below"}, "will stop"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			m, tailscale, ssh := identityBox(t, false)
+			write(t, m.cfg.Identity+tailscale, "node\n")
+			write(t, m.cfg.Identity+ssh+pub, "pub\n")
+			tc.change(t, m, tailscale, ssh)
+			u := m.unread()
+			if err := u.CompareIdentity(context.Background(), false); err != nil {
+				t.Fatal(err)
+			}
+			for _, want := range tc.want {
+				if !strings.Contains(out(u), want) {
+					t.Errorf("does not say %q:\n%s", want, out(u))
+				}
+			}
+			if strings.Contains(out(u), tc.not) {
+				t.Errorf("says %q:\n%s", tc.not, out(u))
+			}
+			isFile(t, m.cfg.Identity+tailscale, "node\n")
+		})
 	}
 }

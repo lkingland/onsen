@@ -144,7 +144,7 @@ with where the next update moves them, if they are this machine's.
 
 onsen update keeps the two in step on every run, with the live file
 winning. --capture does the live-to-copy half now, for a backup before a
-rebuild.`,
+rebuild; it refuses a --host that is not this machine.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
 			cfg, err := defaults(fork, "", host)

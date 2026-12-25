@@ -93,16 +93,11 @@ func (s Store) holdsLiveHostKeys(dir string) (bool, error) {
 	return found, nil
 }
 
-// Adopt moves f's entries into the store. Each is one rename, never a copy
-// and a delete: ~/state syncs while it happens. One that fails stops it, and
-// the next Flat finds what is left. Copies not shown to be this machine's
-// are refused.
-func (s Store) Adopt(f Flat) error {
+// Blocked is why Adopt would not move f, or nil: the copies are not shown to
+// be this machine's, or a place they would move to is taken.
+func (s Store) Blocked(f Flat) error {
 	if !f.Ours {
 		return fmt.Errorf("the copies directly under %s are not shown to be this machine's", f.Dir)
-	}
-	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
-		return err
 	}
 	for _, entry := range f.Entries {
 		from, to := filepath.Join(f.Dir, entry), filepath.Join(s.Dir, entry)
@@ -110,11 +105,26 @@ func (s Store) Adopt(f Flat) error {
 			return fmt.Errorf("a host named %s cannot take in the old copies: %s is one of them", entry, from)
 		}
 		if _, err := os.Lstat(to); err == nil {
-			return fmt.Errorf("%s and %s both hold this machine's copies; remove the older one and run again", from, to)
+			return fmt.Errorf("%s and %s both hold this machine's copies. Nothing was moved. Compare the dates of the files in them, move the out-of-date one somewhere outside %s (never delete it: it may hold the only copy of a key), and run again", from, to, f.Dir)
 		} else if !errors.Is(err, fs.ErrNotExist) {
 			return err
 		}
-		if err := os.Rename(from, to); err != nil {
+	}
+	return nil
+}
+
+// Adopt moves f's entries into the store, unless it is Blocked. Each is one
+// rename, never a copy and a delete: ~/state syncs while it happens. One that
+// fails stops it, and the next Flat finds what is left.
+func (s Store) Adopt(f Flat) error {
+	if err := s.Blocked(f); err != nil {
+		return err
+	}
+	if err := os.MkdirAll(s.Dir, 0o700); err != nil {
+		return err
+	}
+	for _, entry := range f.Entries {
+		if err := os.Rename(filepath.Join(f.Dir, entry), filepath.Join(s.Dir, entry)); err != nil {
 			return err
 		}
 	}

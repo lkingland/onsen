@@ -312,6 +312,9 @@ func (u *Updater) Update(ctx context.Context, check bool) error {
 	u.say("This is %s on %s: %s.", u.layers.Host.Name, u.layers.Platform, strings.Join(u.layers.Names(), ", "))
 
 	if !check {
+		if err := u.itself(); err != nil {
+			return err
+		}
 		unlock, err := u.lock()
 		if err != nil {
 			return err
@@ -1023,15 +1026,35 @@ func (u *Updater) adoptIdentity(st identity.Store) error {
 	case len(flat.Entries) == 0:
 		return nil
 	case !flat.Ours:
-		u.notOurs(st, flat)
+		u.notOurs(flat)
 		return nil
 	}
 	u.say("Moving this machine's identity copies (%s) from %s into %s.", strings.Join(flat.Entries, ", "), flat.Dir, st.Dir)
 	return st.Adopt(flat)
 }
 
-func (u *Updater) notOurs(st identity.Store, flat identity.Flat) {
-	u.say("The identity copies directly under %s (%s) are not shown to be this machine's: their SSH host public keys are not the live ones. They are left alone and nothing is restored from them. If they are its own, move them into %s by hand.", flat.Dir, strings.Join(flat.Entries, ", "), st.Dir)
+// notOurs says so, and what to do if they are its own after all. Moving them
+// into the host's directory by hand is not it: with fresh host keys live, the
+// next run would capture those over the old ones.
+func (u *Updater) notOurs(flat identity.Flat) {
+	u.say("The identity copies directly under %s (%s) are not shown to be this machine's: no set of SSH host public keys among them matches its live ones. They are left alone and nothing is restored from them. If they are its own, put their SSH host keys back in /etc/ssh first; the next run then moves them.", flat.Dir, strings.Join(flat.Entries, ", "))
+}
+
+// itself is an error when --host names a host that /etc/hostname does not:
+// the composition may be looked at under any host, but a machine's packages
+// and keys are its own.
+func (u *Updater) itself() error {
+	if u.Host == "" {
+		return nil
+	}
+	data, err := os.ReadFile(u.HostnameFile)
+	if err != nil {
+		return fmt.Errorf("which host this is: %w", err)
+	}
+	if name := strings.TrimSpace(string(data)); name != u.Host {
+		return fmt.Errorf("this machine is %s, not %s. --host with another machine's name only looks: use it with compose, diff, identity, or update --check", name, u.Host)
+	}
+	return nil
 }
 
 // CompareIdentity is what onsen identity shows: each identity file that
@@ -1045,6 +1068,9 @@ func (u *Updater) CompareIdentity(ctx context.Context, capture bool) error {
 		return err
 	}
 	if capture {
+		if err := u.itself(); err != nil {
+			return err
+		}
 		if err := u.adoptIdentity(st); err != nil {
 			return fmt.Errorf("identity: %w", err)
 		}
@@ -1056,7 +1082,9 @@ func (u *Updater) CompareIdentity(ctx context.Context, capture bool) error {
 		switch {
 		case len(flat.Entries) == 0:
 		case !flat.Ours:
-			u.notOurs(st, flat)
+			u.notOurs(flat)
+		case st.Blocked(flat) != nil:
+			u.say("The next update will stop at the identity copies: %v.", st.Blocked(flat))
 		default:
 			u.say("The next update moves this machine's identity copies into its own directory, by rename:")
 			for _, e := range flat.Entries {
@@ -1064,6 +1092,8 @@ func (u *Updater) CompareIdentity(ctx context.Context, capture bool) error {
 			}
 			if !exists(st.Dir) {
 				st.Dir = flat.Dir // where the copies compared below still are
+			} else {
+				u.say("They are not compared below: only what is in %s already is.", st.Dir)
 			}
 		}
 	}
@@ -1105,6 +1135,9 @@ func (u *Updater) CompareIdentity(ctx context.Context, capture bool) error {
 // the copies are refreshed from live, and a copy with no live file is only
 // reported.
 func (u *Updater) identity(ctx context.Context) error {
+	if err := u.itself(); err != nil {
+		return err
+	}
 	st, err := u.Identity(ctx)
 	if err != nil {
 		return err
