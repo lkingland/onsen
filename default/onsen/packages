@@ -54,18 +54,9 @@ jujutsu
 git-delta
 difftastic
 github-cli
-aur:hunk-bin
 
 # --- Languages and builds ------------------------------------------------------------
 go                   # Hamr, the curator, smartsocket
-rustup
-bun-bin
-clang
-llvm
-python-pip
-jdk21-openjdk
-gradle
-kotlin
 
 # --- Android (hamr-android) -------------------------------------------------------------
 aur:android-sdk
@@ -85,19 +76,9 @@ ndisc6               # rdisc6: IPv6 router discovery (same)
 nmap                 # port and host discovery (same)
 tcpdump              # packet capture (same)
 traceroute           # path diagnostics (same)
-httpie
-websocat
-yq
-kubectl
-terraform
-tflint
-podman
-lazydocker
-aur:linode-cli       # config/bash/tools wraps it
 
 # --- Secrets ---------------------------------------------------------------------------------
 bitwarden
-bitwarden-cli        # config/bash/tools reads tokens through bw
 veracrypt
 
 # --- Fleet services -----------------------------------------------------------------------------
@@ -139,8 +120,6 @@ dmidecode
 gptfdisk
 libinput-tools
 wev
-pandoc-cli
-codespell
 cups-pdf             # a Print to PDF printer
 ipp-usb              # driverless USB printing (IPP-over-USB), for the Canon TS203; udev starts it on plug
 llama-cpp            # local LLM router for @aurora (llama-router.service), Hamr#1076-1

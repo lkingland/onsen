@@ -1,0 +1,5 @@
+# The dev feature's packages on x86 only: no aarch64 build (the wiki's
+# Onsen-Package-Audit). Added to default/onsen/packages, in its format.
+
+# --- Tools ---------------------------------------------------------------------------------------------
+pandoc-cli

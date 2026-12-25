@@ -1,0 +1,32 @@
+# The dev feature's packages, added to default/onsen/packages (and in its
+# format) on a host that switches the feature on.
+
+# --- Version control and review ----------------------------------------------------
+aur:hunk-bin
+
+# --- Languages and builds ------------------------------------------------------------
+rustup
+bun-bin
+clang
+llvm
+python-pip
+jdk21-openjdk
+gradle
+kotlin
+
+# --- Network and infrastructure ------------------------------------------------------------
+httpie
+websocat
+yq
+kubectl
+terraform
+tflint
+podman
+lazydocker
+aur:linode-cli       # config/bash/tools wraps it
+
+# --- Secrets ---------------------------------------------------------------------------------
+bitwarden-cli        # config/bash/tools reads tokens through bw
+
+# --- Tools ---------------------------------------------------------------------------------------------
+codespell
