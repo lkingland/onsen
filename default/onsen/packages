@@ -108,21 +108,13 @@ python-pytorch-opt-rocm   # hamr-detect on the GPU
 python-torchvision
 perl-image-exiftool  # the curator
 ollama-rocm          # the embedder; runs CPU-only today (HIP hidden), ROCm keeps the GPU an option
-sunshine             # game streaming to Moonlight; its ports open on the tailnet only
 
 # --- Dictation --------------------------------------------------------------------------------
 voxtype-bin          # local Whisper dictation; migration 1791972925 runs omarchy-install-dictation-voxtype once (model, user unit)
 wtype                # types the dictated words; omarchy-install-dictation-voxtype adds it
 
 # --- Gaming ---------------------------------------------------------------------------------------
-# What omarchy install steam installs; none of it is in Quattro's lists, so
-# without these lines the installer's work reads as drift.
-steam
-gamemode
-lib32-gamemode
-mangohud
-lib32-mangohud
-gamescope
+# Steam and its kin are the gaming feature's (onsen/features/gaming).
 lib32-vulkan-radeon  # the 32-bit Vulkan driver Steam's games need on this GPU
 
 # --- Desktop apps -----------------------------------------------------------------------------------

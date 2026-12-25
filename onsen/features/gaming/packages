@@ -1,0 +1,12 @@
+# The gaming feature's packages, added to default/onsen/packages (and in its
+# format) on a host that switches the feature on.
+
+# What omarchy install steam installs; none of it is in Quattro's lists, so
+# without these lines the installer's work reads as drift. The 32-bit
+# halves are in packages.x86.
+steam
+gamemode
+mangohud
+gamescope
+
+sunshine             # game streaming to Moonlight; its ports open on the tailnet only

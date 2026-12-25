@@ -1,0 +1,4 @@
+# The gaming feature's packages on x86 only: they have no aarch64 build.
+
+lib32-gamemode
+lib32-mangohud

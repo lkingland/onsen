@@ -1,0 +1,6 @@
+# The gaming feature's drift-ignore lines, added to default/onsen/drift-ignore
+# (and in its format).
+
+# systemctl enable writes Sunshine's Alias= link into the user unit
+# directory.
+.config/systemd/user/sunshine.service
