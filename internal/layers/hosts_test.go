@@ -63,8 +63,8 @@ func TestEveryRealHostComposes(t *testing.T) {
 }
 
 // What a laptop like nimbus would get: a host with apps and inference
-// alone, over the fork's real base and layers, composes nothing from the
-// layers it does not switch on, nor from aurora's host layer. Each of those
+// alone, over the fork's real base and layers, composes nothing that only
+// the layers it does not switch on, or aurora's host layer, carry. Each of those
 // layers carries something, so the check is never empty.
 func TestALaptopGetsNoneOfAurorasLayers(t *testing.T) {
 	unwanted := []string{"features/hamr", "features/ssh-in", "features/gaming", "hosts/aurora"}
@@ -88,13 +88,23 @@ func TestALaptopGetsNoneOfAurorasLayers(t *testing.T) {
 				t.Fatal(err)
 			}
 			got := composition(t, s)
+			// What the laptop's own layers carry is its own, even where an
+			// unwanted layer carries the same, as a host replacing a
+			// feature's file does. The base is not: an unwanted layer's
+			// line left in the base still reaches the laptop.
+			own := map[string]bool{}
+			for _, l := range s.Layers[1:] {
+				for _, item := range carries(t, l.Dir) {
+					own[item] = true
+				}
+			}
 			for _, l := range unwanted {
 				carried := carries(t, filepath.Join(repo, "onsen", l))
 				if len(carried) == 0 {
 					t.Errorf("%s carries nothing, so nothing of it is checked", l)
 				}
 				for _, item := range carried {
-					if got[item] {
+					if got[item] && !own[item] {
 						t.Errorf("the laptop gets %s from %s", item, l)
 					}
 				}

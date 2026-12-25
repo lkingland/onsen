@@ -110,7 +110,8 @@ func Open(root, host, platform string) (*Stack, error) {
 // baseOnly is what a layer's tree/ may not hold: the layers themselves
 // (onsen/), the lists (default/onsen/), and Quattro's install lists
 // (install/). The lists are read from the base alone, so a layer's copy
-// would ship and never be read.
+// would ship and never be read. The keys are disjoint by path component,
+// so a path matches at most one.
 var baseOnly = map[string]string{
 	dir:             "where the layers live",
 	"default/onsen": "the lists, read from the base alone",

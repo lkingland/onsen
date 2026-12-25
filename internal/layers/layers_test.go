@@ -372,34 +372,59 @@ func TestMaterializeRefusesACheckout(t *testing.T) {
 // read: Open and Materialize refuse a tree that holds either, naming the
 // path. So is onsen/, where the layers themselves live.
 func TestATreeMayNotHoldWhatOnlyTheBaseIsReadFor(t *testing.T) {
-	for _, tc := range []struct{ rel, named string }{
-		{"default/onsen/packages", "default/onsen"},
-		{"default/onsen", "default/onsen"},
-		{"install/omarchy-base.packages", "install"},
-		{"install", "install"},
-		{"onsen/hosts/other/host", "onsen"},
+	for _, tc := range []struct {
+		rel, named string
+		kind       string // "file", "dir" or "link"
+	}{
+		{"default/onsen/packages", "default/onsen", "file"},
+		{"default/onsen", "default/onsen", "dir"},
+		{"default/onsen", "default/onsen", "file"},
+		{"install/omarchy-base.packages", "install", "file"},
+		{"install", "install", "dir"},
+		{"install", "install", "link"},
+		{"onsen/hosts/other/host", "onsen", "file"},
 	} {
 		rel := tc.rel
-		t.Run(rel, func(t *testing.T) {
+		t.Run(tc.kind+" "+rel, func(t *testing.T) {
 			root := fork(t)
 			p := filepath.Join(root, "onsen/features/dev/tree", rel)
-			if strings.Contains(filepath.Base(rel), ".") || strings.Count(rel, "/") > 1 {
+			switch tc.kind {
+			case "file":
 				write(t, p, "x\n")
-			} else if err := os.MkdirAll(p, 0o755); err != nil {
-				t.Fatal(err)
+			case "dir":
+				if err := os.MkdirAll(p, 0o755); err != nil {
+					t.Fatal(err)
+				}
+			case "link":
+				if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+					t.Fatal(err)
+				}
+				if err := os.Symlink(t.TempDir(), p); err != nil {
+					t.Fatal(err)
+				}
 			}
+			// An earlier layer with a file of its own: a refusal must
+			// come before it is placed.
+			write(t, filepath.Join(root, "onsen/platforms/x86/tree/bin/early"), "x\n")
 			want := filepath.Join("onsen/features/dev/tree", tc.named)
 			_, err := Open(root, "box", "x86")
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("Open: %v, want an error naming %s", err, want)
 			}
-			s := &Stack{Root: root, Platform: "x86", Layers: []Layer{{Name: "base"}, {Name: "features/dev", Dir: filepath.Join(root, "onsen/features/dev")}}}
+			s := &Stack{Root: root, Platform: "x86", Layers: []Layer{
+				{Name: "base"},
+				{Name: "platforms/x86", Dir: filepath.Join(root, "onsen/platforms/x86")},
+				{Name: "features/dev", Dir: filepath.Join(root, "onsen/features/dev")},
+			}}
 			err = s.Materialize()
 			if err == nil || !strings.Contains(err.Error(), want) {
 				t.Errorf("Materialize: %v, want an error naming %s", err, want)
 			}
 			if _, err := os.Lstat(filepath.Join(root, "onsen/hosts/box/host")); err != nil {
 				t.Errorf("a refused Materialize stripped the layers: %v", err)
+			}
+			if _, err := os.Lstat(filepath.Join(root, "bin/early")); err == nil {
+				t.Error("a refused Materialize placed an earlier layer's file first")
 			}
 		})
 	}
