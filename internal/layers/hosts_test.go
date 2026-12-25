@@ -62,12 +62,16 @@ func TestEveryRealHostComposes(t *testing.T) {
 	}
 }
 
+// unwanted are the layers a laptop like nimbus does not take.
+var unwanted = []string{"features/hamr", "features/ssh-in", "features/gaming", "hosts/aurora"}
+
 // What a laptop like nimbus would get: a host with apps and inference
-// alone, over the fork's real base and layers, composes nothing that only
-// the layers it does not switch on, or aurora's host layer, carry. Each of those
-// layers carries something, so the check is never empty.
+// alone, over the fork's real lists and layers, composes no list line that
+// only the layers it does not switch on, or aurora's host layer, carry.
+// Their files are TestTheBaseHoldsNoUnwantedLayersFiles's to check. A layer
+// may have files alone, as ssh-in does, but together they carry lines, so
+// the check is never empty.
 func TestALaptopGetsNoneOfAurorasLayers(t *testing.T) {
-	unwanted := []string{"features/hamr", "features/ssh-in", "features/gaming", "hosts/aurora"}
 	for _, platform := range standingPlatforms {
 		t.Run(platform, func(t *testing.T) {
 			root := t.TempDir()
@@ -98,23 +102,64 @@ func TestALaptopGetsNoneOfAurorasLayers(t *testing.T) {
 					own[item] = true
 				}
 			}
+			checked := 0
 			for _, l := range unwanted {
-				carried := carries(t, filepath.Join(repo, "onsen", l))
-				if len(carried) == 0 {
-					t.Errorf("%s carries nothing, so nothing of it is checked", l)
-				}
-				for _, item := range carried {
+				for _, item := range carries(t, filepath.Join(repo, "onsen", l)) {
+					checked++
 					if got[item] && !own[item] {
 						t.Errorf("the laptop gets %s from %s", item, l)
 					}
 				}
 			}
+			if checked == 0 {
+				t.Error("the unwanted layers carry no list line, so nothing is checked")
+			}
 		})
 	}
 }
 
-// composition is everything a stack composes, each item as carries names
-// it: "package <line>", "service <unit>", "ignore <glob>", "path <rel>".
+// A file reaches every machine from the base, so the base holds no file of a
+// layer the laptop does not take. A base copy that differs from the layer's
+// is the one the layer replaces whole (monitors.lua, chromium-flags.conf) and
+// is right; a migration has no such pair, so one in both is always a fault.
+func TestTheBaseHoldsNoUnwantedLayersFiles(t *testing.T) {
+	for _, l := range unwanted {
+		tree := filepath.Join(repo, "onsen", l, "tree")
+		paths := files(t, tree)
+		if len(paths) == 0 {
+			t.Errorf("%s carries no file, so nothing of it is checked", l)
+		}
+		for _, rel := range paths {
+			base := filepath.Join(repo, rel)
+			if _, err := os.Lstat(base); errors.Is(err, fs.ErrNotExist) {
+				continue
+			} else if err != nil {
+				t.Fatal(err)
+			}
+			if strings.HasPrefix(rel, "migrations/") {
+				t.Errorf("the base holds %s, a migration of %s", rel, l)
+			} else if content(t, base) == content(t, filepath.Join(tree, rel)) {
+				t.Errorf("the base holds %s as %s carries it, so every machine gets it", rel, l)
+			}
+		}
+	}
+}
+
+// content is what the file or link at path holds: a link's is its target.
+func content(t *testing.T, path string) string {
+	t.Helper()
+	if target, err := os.Readlink(path); err == nil {
+		return "link to " + target
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return "file " + string(data)
+}
+
+// composition is every list line a stack composes, each as carries names it:
+// "package <line>", "service <unit>", "ignore <glob>".
 func composition(t *testing.T, s *layers.Stack) map[string]bool {
 	t.Helper()
 	out := map[string]bool{}
@@ -139,19 +184,11 @@ func composition(t *testing.T, s *layers.Stack) map[string]bool {
 	for _, g := range ignore {
 		out["ignore "+g] = true
 	}
-	paths, err := s.Tree()
-	if err != nil {
-		t.Fatal(err)
-	}
-	for _, p := range paths {
-		out["path "+p] = true
-	}
 	return out
 }
 
-// carries is what the layer directory dir adds, on every platform: its
-// list lines (each list and every platform sibling) and its tree's files,
-// migrations among them.
+// carries is the list lines the layer directory dir adds, on every platform:
+// each list and every platform sibling.
 func carries(t *testing.T, dir string) []string {
 	t.Helper()
 	var out []string
@@ -189,8 +226,15 @@ func carries(t *testing.T, dir string) []string {
 			}
 		}
 	}
-	tree := filepath.Join(dir, "tree")
-	err = filepath.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
+	return out
+}
+
+// files is every file and link under tree, as paths relative to it; none if
+// there is no tree.
+func files(t *testing.T, tree string) []string {
+	t.Helper()
+	var out []string
+	err := filepath.WalkDir(tree, func(path string, d fs.DirEntry, err error) error {
 		if errors.Is(err, fs.ErrNotExist) && path == tree {
 			return fs.SkipDir
 		}
@@ -198,7 +242,7 @@ func carries(t *testing.T, dir string) []string {
 			return err
 		}
 		rel, err := filepath.Rel(tree, path)
-		out = append(out, "path "+rel)
+		out = append(out, rel)
 		return err
 	})
 	if err != nil {
