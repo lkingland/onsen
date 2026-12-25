@@ -1,0 +1,17 @@
+# The apps feature's packages, added to default/onsen/packages (and in its
+# format) on a host that switches the feature on.
+
+# --- Secrets ---------------------------------------------------------------------------------
+bitwarden
+
+# --- Desktop apps -----------------------------------------------------------------------------------
+brave-bin            # Brave, the default browser; migration 1791972924 runs omarchy-install-browser brave once (Wayland flags, policies, Widevine, theme) and makes it the default
+signal-desktop
+slack-desktop
+claude-desktop
+grok-cli             # Grok Build, wanted on every workstation; the Functions coders' harness (hamr Agent=grok); a package since upstream #19917
+claude-code          # Claude Code, wanted on every workstation; most of the hamr fleet runs on it; a package since upstream #19917
+obs-studio
+thunderbird          # calendar and contacts against Radicale on cumulus
+google-chrome        # a second Chromium browser, installed through Omarchy's package menu 2026-10-26
+chromium             # kept as a plain fallback browser after upstream dropped it for Google Chrome (2026-11); operator's call 11-24

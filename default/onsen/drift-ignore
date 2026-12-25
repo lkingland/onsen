@@ -7,7 +7,6 @@
 # Every entry needs a reason. This list is reviewed like any other change.
 
 # Apps that write their own state next to the one file /etc/skel seeds.
-.config/chromium/Default/*
 .config/obsidian/*
 .config/fcitx5/*
 # cliamp (terminal audio player) keeps its socket, log, history and first-run

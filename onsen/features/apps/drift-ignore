@@ -1,0 +1,5 @@
+# The apps feature's drift-ignore lines, added to default/onsen/drift-ignore
+# (and in its format) on a host that switches the feature on.
+
+# Chromium writes its own state next to the one file /etc/skel seeds.
+.config/chromium/Default/*
