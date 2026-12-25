@@ -162,14 +162,11 @@ type Updater struct {
 // runs again after the rebase, which can change the checkout.
 func (u *Updater) readLayers(ctx context.Context) error {
 	if u.host == "" {
-		u.host = u.Host
-		if u.host == "" {
-			data, err := os.ReadFile(u.HostnameFile)
-			if err != nil {
-				return fmt.Errorf("which host this is: %w", err)
-			}
-			u.host = strings.TrimSpace(string(data))
+		h, err := u.hostName()
+		if err != nil {
+			return err
 		}
+		u.host = h
 	}
 	if u.platform == "" {
 		p, err := Platform(ctx, u.Run)

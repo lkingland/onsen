@@ -109,6 +109,15 @@ func (f Fork) Commit(ctx context.Context) (string, error) {
 	return id, nil
 }
 
+// Resolve is the commit id of rev, which must name exactly one commit.
+func (f Fork) Resolve(ctx context.Context, rev string) (string, error) {
+	out, err := f.Run.Output(ctx, f.jjStill("log", "-r", "exactly("+rev+", 1)", "--no-graph", "-T", "commit_id"))
+	if err != nil {
+		return "", fmt.Errorf("%s: %w", rev, err)
+	}
+	return strings.TrimSpace(out), nil
+}
+
 // Tree is git's tree id for a commit.
 func (f Fork) Tree(ctx context.Context, commit string) (string, error) {
 	out, err := f.Run.Output(ctx, f.git("rev-parse", commit+"^{tree}"))

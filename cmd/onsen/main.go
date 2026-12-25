@@ -97,12 +97,14 @@ With no command it shows the machine's status.`,
 			fmt.Fprintln(stdout, "  onsen update --check   check this machine against the edition")
 			fmt.Fprintln(stdout, "  onsen update           bring it fully up to date")
 			fmt.Fprintln(stdout, "  onsen identity         compare the machine's identity files with their copies")
+			fmt.Fprintln(stdout, "  onsen compose          show what this machine's layers make of the fork")
 			return nil
 		},
 	}
 	root.AddCommand(updateCmd(stdout))
 	root.AddCommand(identityCmd(stdout))
 	root.AddCommand(diffCmd(stdout))
+	root.AddCommand(composeCmd(stdout))
 	return root
 }
 
@@ -245,6 +247,45 @@ drift too, so a change worth keeping can be carried into the fork by hand.`,
 	cmd.Flags().BoolVar(&ignoredOnly, "ignored", false, "only the files drift-ignore covers")
 	cmd.Flags().BoolVar(&names, "names", false, "name the files without the diffs")
 	cmd.Flags().StringVar(&host, hostFlag, "", hostUsage)
+	return cmd
+}
+
+func composeCmd(stdout io.Writer) *cobra.Command {
+	var fork, host string
+	var o update.ComposeOptions
+	cmd := &cobra.Command{
+		Use:   "compose",
+		Short: "Show what a machine's layers make of the fork",
+		Long: `Show a machine's composition of the fork: its host, its platform, its
+layers in order (the base, onsen/platforms/<platform>, each feature its
+host switches on, onsen/hosts/<host>), the declared packages, removals,
+services and drift-ignore lines it adds up to, and every path where a
+layer replaces an earlier one's file. Each section is sorted, one per
+line, so two runs diff cleanly.
+
+--out writes the composed tree instead, into a directory that must be
+absent or empty: the commit's tree with each layer's tree/ copied over it,
+and no layer directories, as the packages are built from it.
+
+With --commit everything is read from that commit (the host file, the
+lists, the trees), never from the working copy. --out without --commit
+writes the bookmark's. compose changes nothing else, and needs neither
+sudo nor the card.`,
+		Args: cobra.NoArgs,
+		RunE: func(cmd *cobra.Command, _ []string) error {
+			cfg, err := defaults(fork, "", host)
+			if err != nil {
+				return err
+			}
+			u := &update.Updater{Config: cfg, Run: system, Out: stdout, Err: cmd.ErrOrStderr()}
+			return u.Compose(cmd.Context(), o)
+		},
+	}
+	cmd.Flags().StringVar(&host, hostFlag, "", hostUsage)
+	cmd.Flags().StringVar(&o.Platform, "platform", "", "compose for this platform (default: omarchy-hw-platform's answer)")
+	cmd.Flags().StringVar(&o.Commit, "commit", "", "read this commit, not the working copy")
+	cmd.Flags().StringVar(&o.Out, "out", "", "write the composed tree into this directory (absent or empty)")
+	cmd.Flags().StringVar(&fork, "fork", "", "the fork's checkout (default ~/src/kingland.io/onsen)")
 	return cmd
 }
 
