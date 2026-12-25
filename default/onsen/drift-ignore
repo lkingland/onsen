@@ -56,14 +56,14 @@
 # systemd's user unit directory is shared with everything that enables or
 # installs a user unit: systemctl enable writes *.wants/ links and a unit's
 # Alias= link (sunshine.service, in the gaming feature's list), smartsocket masks gpg-agent's own units
-# with links to /dev/null, and voxtype setup writes its unit. The edition's
+# with links to /dev/null, and voxtype setup writes its unit (in the
+# dictation feature's list). The edition's
 # own units there (omarchy-bluetooth-reconnect.service, the gpg-agent-local
 # drop-in) stay managed.
 .config/systemd/user/*.wants/
 .config/systemd/user/gpg-agent.service
 .config/systemd/user/gpg-agent.socket
 .config/systemd/user/gpg-agent-ssh.socket
-.config/systemd/user/voxtype.service
 
 # herdr keeps its runtime beside config.toml: the server and client sockets,
 # its log, the plugin lock, and the release notes it last showed. Only

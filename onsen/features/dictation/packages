@@ -1,0 +1,6 @@
+# The dictation feature's packages, added to default/onsen/packages (and
+# in its format) on a host that switches the feature on.
+
+# --- Dictation --------------------------------------------------------------------------------
+voxtype-bin          # local Whisper dictation; migration 1791972925 runs omarchy-install-dictation-voxtype once (model, user unit)
+wtype                # types the dictated words; omarchy-install-dictation-voxtype adds it

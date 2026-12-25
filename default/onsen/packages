@@ -79,10 +79,6 @@ python-pytorch-opt-rocm   # hamr-detect on the GPU
 python-torchvision
 ollama-rocm          # the embedder; runs CPU-only today (HIP hidden), ROCm keeps the GPU an option
 
-# --- Dictation --------------------------------------------------------------------------------
-voxtype-bin          # local Whisper dictation; migration 1791972925 runs omarchy-install-dictation-voxtype once (model, user unit)
-wtype                # types the dictated words; omarchy-install-dictation-voxtype adds it
-
 # --- Gaming ---------------------------------------------------------------------------------------
 # Steam and its kin are the gaming feature's (onsen/features/gaming).
 lib32-vulkan-radeon  # the 32-bit Vulkan driver Steam's games need on this GPU

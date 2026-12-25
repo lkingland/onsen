@@ -1,0 +1,6 @@
+# The dictation feature's drift-ignore lines, added to
+# default/onsen/drift-ignore (and in its format) on a host that switches the
+# feature on.
+
+# omarchy-install-dictation-voxtype writes its own user unit.
+.config/systemd/user/voxtype.service
