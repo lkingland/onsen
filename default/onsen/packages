@@ -158,6 +158,9 @@ codespell
 cups-pdf             # a Print to PDF printer
 ipp-usb              # driverless USB printing (IPP-over-USB), for the Canon TS203; udev starts it on plug
 llama-cpp            # local LLM router for @aurora (llama-router.service), Hamr#1076-1
+bpftrace             # kernel tracing: tex measured the SSD writers with it, Hamr#1207-2 (2026-12-23); kept for the re-measure after the fixes
+smartmontools        # smartctl: drive health and SMART counters, tex 2026-12-23 (RAM swap, Hamr#1207)
+quota-tools          # repquota: reads the /tmp tmpfs quota cap, tex 2026-12-16 (Hamr#1013)
 ggml-hip             # llama.cpp's ROCm backend for the 7900 XT
 
 # --- The base system, which upstream's lists no longer name ---------------------
