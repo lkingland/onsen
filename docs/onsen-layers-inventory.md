@@ -5,6 +5,10 @@ a named feature, or aurora's host layer. Each row gives the reason. The plan is 
 (Layers; Features, first cut; Host layers). Phase 2's moves (Hamr#1233-2) follow these tables. Nothing here
 changes a built result: it is a `docs/` file.
 
+Corrected for phase 2 (Hamr#1233-2) with the operator's answers of 12-25 to questions 1 to 3, below. Four files
+that mix a base edit with a layer's stay whole in base until the load points split them (Hamr#1233-11):
+`config/hypr/hyprland.lua`, `config/hypr/input.lua`, `config/tmux/tmux.conf` and `config/bash/rc`.
+
 Read at `master` 42fc0a41 (2026-12-25), against `quattro@upstream`.
 
 ## Summary
@@ -14,13 +18,13 @@ Rows per layer and input. A migration counts twice, once among the paths and onc
 
 | Layer | Paths | Package lines | Services | Drift-ignore | Migrations | All |
 |---|---|---|---|---|---|---|
-| `base` | 102 | 55 | 4 | 29 | 7 | **197** |
+| `base` | 103 | 55 | 4 | 29 | 7 | **198** |
 | `platforms/x86` | 0 | 7 | 0 | 0 | 0 | **7** |
-| `apps` | 4 | 10 | 0 | 1 | 1 | **16** |
+| `apps` | 4 | 12 | 0 | 1 | 1 | **18** |
 | `inference` | 0 | 0 | 1 | 0 | 0 | **1** |
 | `dev` | 1 | 21 | 1 | 0 | 0 | **23** |
 | `android` | 0 | 4 | 0 | 0 | 0 | **4** |
-| `hamr` | 7 | 9 | 1 | 0 | 2 | **19** |
+| `hamr` | 6 | 7 | 1 | 0 | 2 | **16** |
 | `gaming` | 2 | 7 | 0 | 1 | 1 | **11** |
 | `dictation` | 2 | 2 | 0 | 1 | 1 | **6** |
 | `printing` | 0 | 2 | 0 | 0 | 0 | **2** |
@@ -33,7 +37,8 @@ the agent fleet is in `hamr`, not base, which also means base never has to ask w
 - passwordless sudo, and oomd masked;
 - hamr.service, and Claude Code's config in the `state` share;
 - the CPU embedder, and the tmux status segment;
-- the agent harnesses.
+- the agent harnesses, apart from Claude Code and Grok Build, which the operator wants on every workstation
+  and so are `apps`.
 
 SSH in is `ssh-in`, by the operator's answer 1. Its migration and sshd drop-in leave the base; the mosh *client*
 stays in base, because nimbus uses it to reach aurora. Aurora's hardware is in `hosts/aurora`:
@@ -50,14 +55,16 @@ hamr-memory's embedder is `hamr`.
 ("platforms on a package line"): `veracrypt`, `lib32-gamemode`, `lib32-mangohud`, `spotify`, `nvtop`, `pandoc-cli`. The audit's other gaps either sit in `hosts/aurora` (the ROCm builds,
 llama-cpp, lib32-vulkan-radeon) or in features nimbus does not take (`android`, nak-bin in `hamr`).
 
-**The whole-file replacements**, which is carry (3) in the edits table. There are two:
+**The whole-file replacements**, which is carry (3) in the edits table. There are three:
 - `config/chromium-flags.conf` (hosts/aurora): hides upstream's changes to the flags, such as a new bundled extension in that same `--load-extension` line or a Wayland flag
+- `config/hypr/monitors.lua` (hosts/aurora): hides upstream's later changes to the layout file, which onsen update shows after each fetch, as for every file a layer replaces
 - `config/omarchy/defaults/dictation` (dictation): hides only upstream changing its default backend, which is the very choice the layer makes
 
-Every other edit stays in base (1), or moves through a file of the layer's own (2). The load points (2) needs:
+Every other edit stays in base (1), or moves through a file of the layer's own (2). The load points (2) are
+Hamr#1233-11, and need:
 - `config/hypr/hyprland.lua` requires each composed layer's lua before `default.hypr.toggles`. That one line
-  carries the Thunderbird rules (`apps`), the JetKVM keyboard line and the whole monitor layout (`hosts/aurora`).
-  `monitors.lua` then goes back to upstream's.
+  carries the Thunderbird rules (`apps`) and the JetKVM keyboard line (`hosts/aurora`). The monitor layout needs
+  none: `monitors.lua` is aurora's whole, so `hosts/aurora` replaces it (3).
 - `config/tmux/tmux.conf` gains `source-file -q ~/.config/tmux/layers/*.conf` for `hamr`'s status segment and
   binds. Its existing `onsen.conf` source is the theme palette's, not a free load point.
 - `config/bash/rc` (an added file, so no upstream text is at stake) sources a file per layer. Its Android lines
@@ -74,17 +81,21 @@ Every other edit stays in base (1), or moves through a file of the layer's own (
 x86 template. `default/pacman/aarch64*/pacman-edge.conf` lack the lines today, and every host builds its own two
 packages.
 
-## Questions I could not settle
+## Questions
+
+The operator answered the first three on 2026-12-25 (Hamr#1233-2's notes):
 
 1. **`config/bash/tools` and `bitwarden-cli` in `dev`.** They are the bw, jira and linode-cli wrappers, so
-   nimbus would have no `bw-unlock`. If the operator wants the Bitwarden CLI on the laptop, `bitwarden-cli` and
-   `bw-unlock` move to base, and jira and linode stay in `dev`.
-2. **Claude Code on nimbus for the operator himself.** `claude-code`, `openai-codex`, `grok-cli` and
-   `config/omarchy/defaults/agent` (`claude`) are `hamr`, as the plan's "agent CLIs". If he wants Claude Code on
-   the laptop, `claude-code` and `defaults/agent` move to `apps`.
+   nimbus has no `bw-unlock`. *Answered:* the desktop app only on the laptop, so both stay in `dev`.
+2. **Claude Code on nimbus for the operator himself.** *Answered:* yes, on every workstation, with Grok Build
+   and Pi. So `claude-code`, `grok-cli` and `config/omarchy/defaults/agent` are `apps`. Pi needs no line: it is
+   in upstream's base list and in Omarchy's ARM repository. `openai-codex` stays `hamr`, and so does
+   `config/environment.d/claude.conf`, which points Claude Code at the `state` share nimbus does not join.
 3. **Onsen Matrix.** It sits in `hosts/aurora`, with its CJK font lines, because it is pinned to aurora's LG TVs.
-   The launcher and menu edits stay in base, inert without the package. If nimbus wants the screensaver, it
-   becomes a feature, and the `desc:LG Electronics` pin becomes a host setting.
+   The launcher and menu edits stay in base, inert without the package. *Answered:* aurora only for now.
+
+Still open:
+
 4. **The boot-chain lines on a Mac.** `mkinitcpio` and `linux-firmware` are in `platforms/x86` on the reading
    that a Mac's image brings its own boot chain and firmware (upstream's Apple list says so of the kernel and
    bootloader). Phase 3 should confirm this on the image. `amd-ucode` is AMD-only, so an Intel x86 host would
@@ -108,7 +119,7 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `bin/omarchy-launch-screensaver` | M | base | Edited in place: see the edits table. |
 | `bin/omarchy-reinstall-configs` | M | base | Edited in place: see the edits table. |
 | `config/atuin/config.toml` | A | base | Shell history; the plan puts the shell and atuin in base. |
-| `config/bash/rc` | A | base | The edition's bash setup. Split it: its Android lines (ANDROID_HOME, the SDK PATH entries) move to an `android` file it sources. |
+| `config/bash/rc` | A | base | The edition's bash setup. Split it: its Android lines (ANDROID_HOME, the SDK PATH entries) move to an `android` file it sources, with the load points, Hamr#1233-11. |
 | `config/bash/tools` | A | dev | Wrappers for bw, jira and linode-cli that read tokens from Bitwarden. They are work tooling, and their packages are in `dev`. |
 | `config/chromium-flags.conf` | M | hosts/aurora | Edited in place: see the edits table. |
 | `config/environment.d/claude.conf` | A | hamr | Points Claude Code at ~/state/claude, the synced state share. Nimbus does not join that share (answer 3). |
@@ -117,10 +128,10 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `config/git/config` | M | base | Edited in place: see the edits table. |
 | `config/git/ignore` | A | base | One global ignore line, harmless everywhere. |
 | `config/hypr/bindings.lua` | M | base | Edited in place: see the edits table. |
-| `config/hypr/hyprland.lua` | M | apps | Edited in place: see the edits table. |
-| `config/hypr/input.lua` | M | base | Edited in place: see the edits table. Its JetKVM line goes to hosts/aurora. |
+| `config/hypr/hyprland.lua` | M | base | Edited in place: see the edits table. Its `apps` lines move with the load points, Hamr#1233-11. |
+| `config/hypr/input.lua` | M | base | Edited in place: see the edits table. Its JetKVM line goes to hosts/aurora with the load points, Hamr#1233-11. |
 | `config/hypr/looknfeel.lua` | M | base | Edited in place: see the edits table. |
-| `config/hypr/monitors.lua` | M | hosts/aurora | Edited in place: see the edits table. |
+| `config/hypr/monitors.lua` | M | hosts/aurora | Edited in place: see the edits table. It moves whole. |
 | `config/jj/config.toml` | A | base | jj is base in the plan. |
 | `config/llama/qwen4.ini` | A | hosts/aurora | The Qwen4 presets for llama-router: @aurora's model, sized to the 7900 XT's VRAM. |
 | `config/nvim/.gitignore` | A | base | The edition's Neovim, which replaces omarchy-nvim on every machine; the plan puts nvim in base. |
@@ -171,7 +182,7 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `config/nvim/stylua.toml` | A | base | The edition's Neovim, which replaces omarchy-nvim on every machine; the plan puts nvim in base. |
 | `config/omarchy/backgrounds/tokyo-night/0-black.png` | A | base | A background for the edition's theme. |
 | `config/omarchy/branding/screensaver.txt` | C | base | Copied from logo.txt: the edition's branding, shown by the stock screensaver. |
-| `config/omarchy/defaults/agent` | A | hamr | Selects `claude` as Omarchy's agent; it needs claude-code, which is in `hamr` (see question 2). |
+| `config/omarchy/defaults/agent` | A | apps | Selects `claude` as Omarchy's agent; it needs claude-code, which is in `apps`. |
 | `config/omarchy/defaults/dictation` | M | dictation | Edited in place: see the edits table. |
 | `config/omarchy/extensions/omarchy-menu.jsonc` | M | base | Edited in place: see the edits table. |
 | `config/omarchy/plugins/onsen.beacon/Beacon.qml` | A | base | The focus beacon that base bindings.lua summons when Super is held. |
@@ -188,7 +199,7 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `config/tmux/session-order.example` | A | base | An example for the session pins of base tmux.conf. |
 | `config/tmux/sessions-menu` | A | base | The `f` session menu of base tmux.conf; it names no fleet command. |
 | `config/tmux/sessions-ordered` | A | base | Lists sessions in pinned order for the base `s` chords. |
-| `config/tmux/tmux.conf` | M | base | Edited in place: see the edits table. Its fleet lines go to `hamr`. |
+| `config/tmux/tmux.conf` | M | base | Edited in place: see the edits table. Its fleet lines go to `hamr` with the load points, Hamr#1233-11. |
 | `config/uwsm/default` | A | base | Session PATH under uwsm, the pair of path.conf. It is inert once uwsm is gone, so it leaves with the uwsm line in hosts/aurora. |
 | `default/agents/skills/omarchy/SKILL.md` | M | base | Edited in place: see the edits table. |
 | `default/onsen/drift-ignore` | A | base | The list itself, read by the tool. Its lines are sorted in their own table, and the file splits into one per layer. |
@@ -247,14 +258,14 @@ Carry: (1) the edit is for every workstation and stays in base; (2) a file of th
 | `config/foot/foot.ini` | base | 1 | Shift+Return as ESC CR, so a newline reaches Grok and other TUIs. It is a terminal binding with no hardware in it. |
 | `config/git/config` | base | 1 | main as the default branch, YubiKey signing, the operator's identity, and gh as the HTTPS credential helper. Nimbus is his and signs with the same card. |
 | `config/hypr/bindings.lua` | base | 1 | Vim focus and move keys, Super+Ctrl+N for monitor focus, the hold-Super beacon, and trackpad resize. Nothing in it is aurora's. |
-| `config/hypr/hyprland.lua` | apps | 2 | The two Thunderbird float rules move to a file of the `apps` layer. Base hyprland.lua keeps one edit: a load point after `require("hypr.autostart")` that requires each composed layer's lua (for example `hypr/layers/<layer>.lua`, which `onsen compose` writes or lists). That one line is all the fork still changes in the file. The rules can sit anywhere before `default.hypr.toggles`. |
-| `config/hypr/input.lua` | base | 1 | Compose on Right Alt, the faster key repeat, the touchpad settings and three-finger swipes stay in base: the laptop wants all of them. One line moves: `hl.device({ name = "jetkvm-usb-emulation-device", ... })` goes to hosts/aurora's lua, through the load point above (2). |
+| `config/hypr/hyprland.lua` | apps | 2 | **Hamr#1233-11** (the load points); until then the file stays whole in base. The two Thunderbird float rules move to a file of the `apps` layer. Base hyprland.lua keeps one edit: a load point after `require("hypr.autostart")` that requires each composed layer's lua (for example `hypr/layers/<layer>.lua`, which `onsen compose` writes or lists). That one line is all the fork still changes in the file. The rules can sit anywhere before `default.hypr.toggles`. |
+| `config/hypr/input.lua` | base | 1 | Compose on Right Alt, the faster key repeat, the touchpad settings and three-finger swipes stay in base: the laptop wants all of them. One line moves: `hl.device({ name = "jetkvm-usb-emulation-device", ... })` goes to hosts/aurora's lua, through the load point above (2): Hamr#1233-11. |
 | `config/hypr/looknfeel.lua` | base | 1 | No gaps, the lone-border function the beacon uses, the bottom-edge bar reveal and the green border. Nothing in it is aurora's. |
-| `config/hypr/monitors.lua` | hosts/aurora | 2 | The TV row (DP-3, HDMI-A-1, DP-2 at 1.25), the JetKVM screen, `omarchy_monitor_panel_settings = false` and GDK_SCALE=2 all move to hosts/aurora's lua through the load point, and base monitors.lua goes back to upstream's. This works because `default/hypr/monitor-settings.lua` reads the flag from `default.hypr.toggles`, which hyprland.lua requires after every user file. A layer file loaded before it is in time. Nimbus then gets the panel's own monitor handling. |
+| `config/hypr/monitors.lua` | hosts/aurora | 3 | Every edit in it is aurora's: the TV row (DP-3, HDMI-A-1, DP-2 at 1.25), the JetKVM screen, `omarchy_monitor_panel_settings = false` and GDK_SCALE=2. So the file moves whole to hosts/aurora, and base goes back to upstream's (`quattro@upstream`); nimbus then gets the panel's own monitor handling. **Hidden:** upstream's later changes to the layout file, which onsen update shows after each fetch, as for every file a layer replaces. |
 | `config/omarchy/defaults/dictation` | dictation | 3 | The whole file is one word, the backend (`voxtype` against upstream's `superwhisper`). Base goes back to upstream's, and `dictation` replaces it. **Hidden:** only upstream changing its default backend, which is the very choice the layer makes. Migration 1791972925's installer also writes it, so the replacement may prove redundant once it runs. |
 | `config/omarchy/extensions/omarchy-menu.jsonc` | base | 1 | The Screensaver row runs `omarchy-launch-screensaver matrix`, which falls back to the stock launcher when onsen-matrix is missing. It is inert without local:onsen-matrix, like the launcher. Kept with it in base (question 3). |
 | `config/omarchy/shell.json` | base | 1 | The bar at the bottom, opaque, as an overlay, plus the onsen.beacon plugin. This is the edition's desktop, wanted on the laptop too. |
-| `config/tmux/tmux.conf` | base | 2 | The vim chords, session menus, status line and TPM stay in base. The fleet's lines move to a `hamr` file: `#(hamr-notify status)` in status-format[1], `@hugr_state` in the window pills, `bind a` (hamr-notify jump), and `hamr-status --save-order` on the swap binds. Base sets the same status line without the fleet's segment, and the `hamr` file overrides those options. The existing `source-file -q ~/.config/tmux/onsen.conf` is the theme palette's, not a layer's, so base adds its own load point, `source-file -q ~/.config/tmux/layers/*.conf`, after it. |
+| `config/tmux/tmux.conf` | base | 2 | **Hamr#1233-11** (the load points); until then the file stays whole in base. The vim chords, session menus, status line and TPM stay in base. The fleet's lines move to a `hamr` file: `#(hamr-notify status)` in status-format[1], `@hugr_state` in the window pills, `bind a` (hamr-notify jump), and `hamr-status --save-order` on the swap binds. Base sets the same status line without the fleet's segment, and the `hamr` file overrides those options. The existing `source-file -q ~/.config/tmux/onsen.conf` is the theme palette's, not a layer's, so base adds its own load point, `source-file -q ~/.config/tmux/layers/*.conf`, after it. |
 | `default/agents/skills/omarchy/SKILL.md` | base | 1 | One paragraph on omarchy-desktop-env, which is base. |
 | `default/pacman/pacman-edge.conf` | base | 1 | Adds the `[onsen]` repository, which every host needs because each builds its own two packages. This file is the x86 template, though. Phase 3 has to add the same lines to `default/pacman/aarch64*/pacman-edge.conf`, which lack them today. |
 | `logo.txt` | base | 1 | The edition's logo. |
@@ -355,8 +366,8 @@ Carry: (1) the edit is for every workstation and stays in base; (2) a file of th
 | `slack-desktop` | apps | Named in `apps`. |
 | `claude-desktop` | apps | Named in `apps`. |
 | `openai-codex` | hamr | A fleet harness (agent CLIs are `hamr` in the plan). |
-| `grok-cli` | hamr | The Functions coders' harness. |
-| `claude-code` | hamr | Most of the fleet's harness. Whether the operator wants it on nimbus for himself is question 2. |
+| `grok-cli` | apps | Grok Build, a harness the operator wants on every workstation (his answer of 12-25). |
+| `claude-code` | apps | Claude Code, which the operator wants on every workstation (his answer of 12-25). |
 | `spotify` | apps, packages.x86 | No aarch64 client (audit); a Mac takes the web app. |
 | `obs-studio` | apps | Named in `apps`. |
 | `thunderbird` | apps | Named in `apps`. |
