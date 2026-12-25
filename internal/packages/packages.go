@@ -175,6 +175,50 @@ func uniq(names []string) []string {
 // Pacman queries and changes the installed packages.
 type Pacman struct {
 	Run run.Runner
+	// Where says where a declared package is declared, for a message about
+	// it; nil adds nothing.
+	Where func(name string) string
+}
+
+// named is names for a message, each with where it is declared.
+func (p Pacman) named(names []string) string {
+	out := append([]string{}, names...)
+	if p.Where != nil {
+		for i, n := range out {
+			out[i] = n + " (" + p.Where(n) + ")"
+		}
+	}
+	return strings.Join(out, ", ")
+}
+
+// unbuilt is each of names that no repository has, as pacman's sync
+// databases stand: neither a package there nor a name one provides.
+func (p Pacman) unbuilt(ctx context.Context, names []string) ([]string, error) {
+	have, err := p.query(ctx, "-Slq")
+	if err != nil {
+		return nil, err
+	}
+	return filter(names, func(n string) bool {
+		if have[n] {
+			return false
+		}
+		_, err := p.Run.Output(ctx, run.Cmd{Name: "pacman", Args: []string{"-Sddp", "--noconfirm", n}, Quiet: true})
+		return err != nil
+	}), nil
+}
+
+// stillMissing is err from installing names, naming those that did not get
+// in and where each is declared.
+func (p Pacman) stillMissing(ctx context.Context, names []string, err error) error {
+	installed, qerr := p.Installed(ctx)
+	if qerr != nil {
+		return err
+	}
+	left := filter(names, func(n string) bool { return !installed[n] })
+	if len(left) == 0 {
+		return err
+	}
+	return fmt.Errorf("not installed: %s: %w", p.named(left), err)
 }
 
 func (p Pacman) query(ctx context.Context, flags string) (map[string]bool, error) {
@@ -272,7 +316,9 @@ func (p Pacman) Mark(ctx context.Context, s *Set) error {
 
 // Install installs each declared package that is missing, repository
 // packages with pacman and aur: packages with yay, then marks as Mark does.
-// A local: package it cannot install; one that is missing is named, after
+// A repository package no repository has stops it before anything is
+// installed, and any failure names each package it is about and where that
+// is declared: on a new platform, some of the list may have no build. A local: package it cannot install; one that is missing is named, after
 // the rest are in.
 func (p Pacman) Install(ctx context.Context, s *Set) error {
 	installed, err := p.Installed(ctx)
@@ -281,20 +327,27 @@ func (p Pacman) Install(ctx context.Context, s *Set) error {
 	}
 	missing := func(n string) bool { return !installed[n] }
 	if need := filter(s.Repo, missing); len(need) > 0 {
-		if err := p.Run.Run(ctx, run.PacmanTx(append([]string{"-S", "--needed", "--noconfirm"}, need...)...)); err != nil {
+		unbuilt, err := p.unbuilt(ctx, need)
+		if err != nil {
 			return err
+		}
+		if len(unbuilt) > 0 {
+			return fmt.Errorf("no repository of this machine has: %s", p.named(unbuilt))
+		}
+		if err := p.Run.Run(ctx, run.PacmanTx(append([]string{"-S", "--needed", "--noconfirm"}, need...)...)); err != nil {
+			return p.stillMissing(ctx, need, err)
 		}
 	}
 	if need := filter(s.AUR, missing); len(need) > 0 {
 		if err := p.Run.Run(ctx, run.C("yay", append([]string{"-S", "--needed", "--noconfirm"}, need...)...)); err != nil {
-			return err
+			return p.stillMissing(ctx, need, err)
 		}
 	}
 	if err := p.Mark(ctx, s); err != nil {
 		return err
 	}
 	if absent := filter(s.Local, missing); len(absent) > 0 {
-		return fmt.Errorf("local packages not installed, built by hand from their own checkouts: %s", strings.Join(absent, ", "))
+		return fmt.Errorf("local packages not installed, built by hand from their own checkouts: %s", p.named(absent))
 	}
 	return nil
 }

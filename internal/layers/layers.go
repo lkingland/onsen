@@ -235,6 +235,21 @@ func bare(line string) string {
 	return line
 }
 
+// Source is where a package line is declared.
+type Source struct {
+	Layer string // the layer's name, as in Layer.Name
+	File  string // the list file, relative to the stack's root
+}
+
+func (s Source) String() string { return s.Layer + ", " + s.File }
+
+// declared is a package name's line as composed, and each file that
+// declares that same line.
+type declared struct {
+	line string
+	by   []Source
+}
+
 // Packages is the declared package lines composed, sorted: each a
 // package, "aur:<name>", "local:<name>", or "-<name>" for one taken away.
 // A later layer wins over an earlier one: a "-name" cancels an earlier
@@ -242,8 +257,38 @@ func bare(line string) string {
 // same name declared and removed in one layer (its file and its platform
 // sibling together) is an error.
 func (s *Stack) Packages() ([]string, error) {
-	final := map[string]string{} // bare name -> line
-	for _, files := range s.files("packages") {
+	final, err := s.declarations()
+	if err != nil {
+		return nil, err
+	}
+	out := make([]string, 0, len(final))
+	for _, d := range final {
+		out = append(out, d.line)
+	}
+	sort.Strings(out)
+	return out, nil
+}
+
+// DeclaredBy is every file that declares the package name (without its
+// "aur:" or "local:"), in stack order: none when no layer does, or when a
+// later layer takes it away.
+func (s *Stack) DeclaredBy(name string) ([]Source, error) {
+	final, err := s.declarations()
+	if err != nil {
+		return nil, err
+	}
+	d, ok := final[name]
+	if !ok || strings.HasPrefix(d.line, "-") {
+		return nil, nil
+	}
+	return d.by, nil
+}
+
+// declarations composes the package lists, by bare name: the rule Packages
+// states.
+func (s *Stack) declarations() (map[string]declared, error) {
+	final := map[string]declared{}
+	for i, files := range s.files("packages") {
 		layer := map[string]string{}
 		for _, path := range files {
 			data, err := os.ReadFile(path)
@@ -252,7 +297,7 @@ func (s *Stack) Packages() ([]string, error) {
 			}
 			// Line numbers for the error: Names drops comments and
 			// blanks, so the lines are read here one by one.
-			for i, raw := range strings.Split(string(data), "\n") {
+			for n, raw := range strings.Split(string(data), "\n") {
 				names := packages.Names(raw)
 				if len(names) == 0 {
 					continue
@@ -260,21 +305,22 @@ func (s *Stack) Packages() ([]string, error) {
 				line := names[0]
 				b := bare(line)
 				if prev, ok := layer[b]; ok && strings.HasPrefix(prev, "-") != strings.HasPrefix(line, "-") {
-					return nil, fmt.Errorf("%s:%d: %s is both declared and removed in this layer", s.rel(path), i+1, b)
+					return nil, fmt.Errorf("%s:%d: %s is both declared and removed in this layer", s.rel(path), n+1, b)
 				}
 				layer[b] = line
+				d := final[b]
+				if d.line != line {
+					d = declared{line: line}
+				}
+				src := Source{Layer: s.Layers[i].Name, File: s.rel(path)}
+				if len(d.by) == 0 || d.by[len(d.by)-1] != src {
+					d.by = append(d.by, src)
+				}
+				final[b] = d
 			}
 		}
-		for b, line := range layer {
-			final[b] = line
-		}
 	}
-	out := make([]string, 0, len(final))
-	for _, line := range final {
-		out = append(out, line)
-	}
-	sort.Strings(out)
-	return out, nil
+	return final, nil
 }
 
 // rel is path relative to the stack's root, for messages.

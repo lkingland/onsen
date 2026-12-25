@@ -238,7 +238,26 @@ func (u *Updater) declared() (*packages.Set, error) {
 	return packages.FromLines(lines, u.layers.Platform, filepath.Join(u.Fork, "install"), u.QuattroInstall)
 }
 
-func (u *Updater) pacman() packages.Pacman { return packages.Pacman{Run: u.Run} }
+func (u *Updater) pacman() packages.Pacman {
+	return packages.Pacman{Run: u.Run, Where: u.declaredBy}
+}
+
+// declaredBy is the layers and files that declare package name, for a
+// message about it.
+func (u *Updater) declaredBy(name string) string {
+	by, err := u.layers.DeclaredBy(name)
+	if err != nil {
+		return err.Error()
+	}
+	if len(by) == 0 {
+		return "declared by no layer"
+	}
+	out := make([]string, len(by))
+	for i, s := range by {
+		out[i] = s.String()
+	}
+	return strings.Join(out, "; ")
+}
 
 func (u *Updater) fork() fork.Fork {
 	return fork.Fork{Run: u.Run, Dir: u.Fork, Bookmark: u.Bookmark, Remote: u.Remote, Upstream: u.Upstream}

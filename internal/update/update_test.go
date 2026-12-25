@@ -29,6 +29,7 @@ type machine struct {
 	cfg Config
 	f   *run.Fake
 
+	noBuild    map[string]bool   // declared, and in no repository
 	platform   string            // omarchy-hw-platform's answer; "" is x86
 	pkgs       map[string]bool   // installed package -> explicit
 	versions   map[string]string // installed version of ours
@@ -364,6 +365,10 @@ func (m *machine) pacmanQuery(a []string) (string, error) {
 			if explicit {
 				out = append(out, p)
 			}
+		}
+	case a[0] == "-Sddp":
+		if m.noBuild[a[len(a)-1]] {
+			return "", errors.New("target not found")
 		}
 	case a[0] == "-Qlq":
 		out = m.starter

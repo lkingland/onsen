@@ -62,3 +62,24 @@ func TestAnUnknownPlatformChangesNothing(t *testing.T) {
 		t.Errorf("channel: err %v, want the platform named", err)
 	}
 }
+
+// A package a feature declares that no repository of this platform has: the
+// run names it with the feature and its file, does the rest, and exits
+// non-zero.
+func TestADeclaredPackageWithNoBuildNamesItsLayer(t *testing.T) {
+	m := newMachine(t)
+	m.noBuild = map[string]bool{"x86-tool": true}
+	write(t, filepath.Join(m.cfg.Fork, "onsen/features/dev/about"), "Compilers.\n")
+	write(t, filepath.Join(m.cfg.Fork, "onsen/features/dev/packages"), "x86-tool\n")
+	write(t, filepath.Join(m.cfg.Fork, "onsen/hosts/box/host"), "lead\nfeature dev\n")
+	u, err := m.update(false)
+	if err != ExitCode(1) {
+		t.Fatalf("err %v, want exit status 1", err)
+	}
+	if want := "x86-tool (features/dev, onsen/features/dev/packages)"; !strings.Contains(out(u), want) {
+		t.Errorf("the run does not say %q:\n%s", want, out(u))
+	}
+	if m.f.Index("systemctl") < 0 {
+		t.Error("the rest of the run did not happen")
+	}
+}
