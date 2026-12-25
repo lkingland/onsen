@@ -3,6 +3,7 @@ package packages
 import (
 	"context"
 	"errors"
+	"reflect"
 	"strings"
 	"testing"
 
@@ -18,6 +19,8 @@ type repos struct {
 	noBuild  map[string]bool
 	failList bool // pacman -Slq fails
 	failTx   bool // the transaction fails for its own reasons
+	onProbe  func() (string, error)
+	onTx     func() // what the failing transaction does first
 }
 
 func (r *repos) runner() *run.Fake {
@@ -31,11 +34,20 @@ func (r *repos) runner() *run.Fake {
 			}
 			return strings.Join(r.synced, "\n") + "\n", nil
 		case c.Name == "pacman" && c.Args[0] == "-Sddp":
+			if !c.Said || !reflect.DeepEqual(c.Env, []string{"LC_ALL=C"}) {
+				return "", errors.New("the reason cannot be read")
+			}
+			if r.onProbe != nil {
+				return r.onProbe()
+			}
 			if !r.provided[last] {
-				return "", errors.New("target not found: " + last)
+				return "error: target not found: " + last + "\n", errors.New("exit status 1")
 			}
 			return last + "\n", nil
 		case c.Name == "omarchy-update-pacman" && c.Args[0] == "-S" && r.failTx:
+			if r.onTx != nil {
+				r.onTx()
+			}
 			return "", errors.New("conflicting files")
 		case c.Name == "yay" && len(r.noBuild) > 0:
 			for _, p := range c.Args[3:] {
@@ -99,12 +111,42 @@ func TestAProvidedNameIsInstalled(t *testing.T) {
 	}
 }
 
-// A failed query is its own error, never "no repository has it".
-func TestAFailedRepositoryQueryIsAnError(t *testing.T) {
-	r := &repos{machine: machine{installed: map[string]bool{}}, failList: true}
-	_, err := install(r, "neovim")
-	if err == nil || !strings.Contains(err.Error(), "no database") || strings.Contains(err.Error(), "no repository") {
-		t.Fatalf("err %v", err)
+// A question pacman could not answer is its own error, never "no
+// repository has it", which would send someone to edit a layer's list.
+func TestAQuestionPacmanCannotAnswerIsAnError(t *testing.T) {
+	for name, tc := range map[string]struct {
+		r    repos
+		want string
+	}{
+		"the list fails":        {repos{failList: true}, "no database"},
+		"nothing synced":        {repos{}, "sync databases are empty"},
+		"a database is missing": {repos{synced: []string{"x"}, onProbe: func() (string, error) { return "error: could not find database\n", errors.New("exit status 1") }}, "could not find database"},
+	} {
+		tc.r.installed = map[string]bool{}
+		f, err := install(&tc.r, "cargo")
+		if err == nil || !strings.Contains(err.Error(), tc.want) || strings.Contains(err.Error(), "no repository") {
+			t.Errorf("%s: err %v, want %q", name, err, tc.want)
+		}
+		if got := f.Matching("omarchy-update-pacman -S"); got != nil {
+			t.Errorf("%s: installed anyway: %q", name, got)
+		}
+	}
+}
+
+// Ctrl-C while pacman is asked stays a cancellation.
+func TestACancelledQuestionIsACancellation(t *testing.T) {
+	ctx, cancel := context.WithCancel(context.Background())
+	r := &repos{machine: machine{installed: map[string]bool{}}, synced: []string{"x"}}
+	r.onProbe = func() (string, error) {
+		cancel()
+		return "error: target not found: cargo\n", ctx.Err()
+	}
+	s, err := FromLines([]string{"cargo"}, "x86")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := (Pacman{Run: r.runner(), Where: where}).Install(ctx, s); !errors.Is(err, context.Canceled) || strings.Contains(err.Error(), "no repository") {
+		t.Errorf("err %v, want the cancellation", err)
 	}
 }
 
@@ -114,6 +156,19 @@ func TestAFailedInstallNamesWhatIsStillMissing(t *testing.T) {
 	wantNamed(t, err, []string{"neovim"}, nil)
 	if !strings.Contains(err.Error(), "conflicting files") {
 		t.Errorf("%q lost the cause", err)
+	}
+
+	// A failure stays one when all of it got in, and when what got in
+	// cannot be read.
+	r = &repos{machine: machine{installed: map[string]bool{}}, synced: []string{"neovim"}, failTx: true}
+	r.onTx = func() { r.installed["neovim"] = true }
+	if _, err := install(r, "neovim"); err == nil || !strings.Contains(err.Error(), "conflicting files") {
+		t.Errorf("all installed: err %v", err)
+	}
+	r = &repos{machine: machine{installed: map[string]bool{}}, synced: []string{"neovim"}, failTx: true}
+	r.onTx = func() { r.fail = "-Qq" }
+	if _, err := install(r, "neovim"); err == nil || !strings.Contains(err.Error(), "conflicting files") {
+		t.Errorf("unreadable: err %v", err)
 	}
 
 	r = &repos{machine: machine{installed: map[string]bool{}}, noBuild: map[string]bool{"x86-bin": true}}

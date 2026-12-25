@@ -28,6 +28,8 @@ func (m *machine) runner() *run.Fake {
 		}
 		var out []string
 		switch c.Args[0] {
+		case "-Slq": // every repository package these tests declare
+			out = []string{"neovim", "nnn"}
 		case "-Qq":
 			for n := range m.installed {
 				out = append(out, n)

@@ -17,6 +17,7 @@ package packages
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -35,10 +36,11 @@ var Replaced = []string{"omarchy", "omarchy-settings"}
 
 // quattroLists is which of Quattro's install lists (file names without
 // .packages) allow a package on platform, and which names it leaves out: the
-// lists in without, and the names in drop. It is the rule of upstream's
-// bin/omarchy-pkg-defaults, plus the "other" lists, which that script leaves
-// out: they carry the installer's own base system and the drivers it picks
-// per machine. A platform it does not know is an error, never a guess.
+// lists in without, and the names in drop. On x86 it is three lists whole:
+// the base, what only x86_64 builds, and "other", the packages upstream's
+// installer and hardware scripts pick from. On ARM it is what upstream's
+// bin/omarchy-pkg-defaults prints for the platform, plus ARM's own "other"
+// list. A platform it does not know is an error, never a guess.
 func quattroLists(platform string) (lists, without, drop []string, err error) {
 	switch platform {
 	case "x86":
@@ -192,19 +194,42 @@ func (p Pacman) named(names []string) string {
 }
 
 // unbuilt is each of names that no repository has, as pacman's sync
-// databases stand: neither a package there nor a name one provides.
+// databases stand: neither a package there nor a name one provides. Only
+// pacman's own "target not found" says so; a question it could not answer is
+// an error, never that verdict.
 func (p Pacman) unbuilt(ctx context.Context, names []string) ([]string, error) {
-	have, err := p.query(ctx, "-Slq")
+	// Not Quiet: pacman's reason belongs on the terminal.
+	out, err := p.Run.Output(ctx, run.C("pacman", "-Slq"))
 	if err != nil {
-		return nil, err
+		return nil, fmt.Errorf("reading the repositories' packages: %w", err)
 	}
-	return filter(names, func(n string) bool {
+	have := map[string]bool{}
+	for _, line := range run.Lines(out) {
+		have[strings.TrimSpace(line)] = true
+	}
+	if len(have) == 0 {
+		return nil, errors.New("pacman's sync databases are empty; pacman -Sy fills them")
+	}
+	var unbuilt []string
+	for _, n := range names {
 		if have[n] {
-			return false
+			continue
 		}
-		_, err := p.Run.Output(ctx, run.Cmd{Name: "pacman", Args: []string{"-Sddp", "--noconfirm", n}, Quiet: true})
-		return err != nil
-	}), nil
+		said, err := p.Run.Output(ctx, run.Cmd{
+			Name: "pacman", Args: []string{"-Sddp", "--noconfirm", n},
+			Env: []string{"LC_ALL=C"}, Said: true,
+		})
+		switch {
+		case err == nil:
+		case ctx.Err() != nil:
+			return nil, err
+		case strings.Contains(said, "target not found: "+n):
+			unbuilt = append(unbuilt, n)
+		default:
+			return nil, fmt.Errorf("asking the repositories for %s: %w: %s", n, err, strings.TrimSpace(said))
+		}
+	}
+	return unbuilt, nil
 }
 
 // stillMissing is err from installing names, naming those that did not get
@@ -318,8 +343,9 @@ func (p Pacman) Mark(ctx context.Context, s *Set) error {
 // packages with pacman and aur: packages with yay, then marks as Mark does.
 // A repository package no repository has stops it before anything is
 // installed, and any failure names each package it is about and where that
-// is declared: on a new platform, some of the list may have no build. A local: package it cannot install; one that is missing is named, after
-// the rest are in.
+// is declared: on a new platform, some of the list may have no build. A
+// local: package it cannot install; one that is missing is named, after the
+// rest are in.
 func (p Pacman) Install(ctx context.Context, s *Set) error {
 	installed, err := p.Installed(ctx)
 	if err != nil {

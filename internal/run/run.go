@@ -58,6 +58,9 @@ type Cmd struct {
 	Sudo bool
 	// Quiet discards the program's stderr (the shell's 2>/dev/null).
 	Quiet bool
+	// Said adds the program's stderr to what Output returns, for a caller
+	// that has to read why it failed. It wins over Quiet.
+	Said bool
 }
 
 // C is shorthand for a Cmd with no options.
@@ -176,6 +179,9 @@ func (e *Exec) Output(ctx context.Context, c Cmd) (string, error) {
 	cmd := e.command(ctx, c)
 	var out bytes.Buffer
 	cmd.Stdout = &out
+	if c.Said {
+		cmd.Stderr = &out
+	}
 	err := e.start(ctx, c, cmd)
 	return out.String(), err
 }

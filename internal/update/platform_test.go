@@ -45,21 +45,40 @@ func TestTheChannelStepInstallsThePlatformsTemplates(t *testing.T) {
 	}
 }
 
-// A platform onsen has no templates and lists for stops the run at its
-// first step, before anything changes.
+// A platform onsen has no templates and lists for stops the run before
+// anything changes: a first run, a check, and one picking up after a run
+// that died, which starts further on.
 func TestAnUnknownPlatformChangesNothing(t *testing.T) {
+	for _, tc := range []struct {
+		name           string
+		check, pending bool
+	}{{"run", false, false}, {"check", true, false}, {"resumed", false, true}} {
+		t.Run(tc.name, func(t *testing.T) {
+			m := newMachine(t)
+			m.platform = "riscv64"
+			if tc.pending {
+				write(t, m.cfg.pending(), "")
+			}
+			_, err := m.update(tc.check)
+			if err == nil || !strings.Contains(err.Error(), `"riscv64"`) {
+				t.Fatalf("err %v, want the platform named", err)
+			}
+			for _, line := range m.f.Lines() {
+				if line != "omarchy-hw-platform" && line != "sudo -n true" {
+					t.Errorf("ran %q", line)
+				}
+			}
+		})
+	}
+}
+
+// A line two layers both declare is named with both files.
+func TestDeclaredByNamesEveryFile(t *testing.T) {
 	m := newMachine(t)
-	m.platform = "riscv64"
-	write(t, m.cfg.PacmanConf, "[options]\n\n[core]\nInclude = x\n")
-	_, err := m.update(false)
-	if err == nil || !strings.Contains(err.Error(), `"riscv64"`) {
-		t.Fatalf("err %v, want the platform named", err)
-	}
-	if got := m.f.Matching("sudo install"); got != nil {
-		t.Errorf("installed %q", got)
-	}
-	if _, err := m.updater().channel(); err == nil || !strings.Contains(err.Error(), `"riscv64"`) {
-		t.Errorf("channel: err %v, want the platform named", err)
+	write(t, filepath.Join(m.cfg.Fork, "onsen/hosts/box/packages"), "neovim\n")
+	want := "base, default/onsen/packages; hosts/box, onsen/hosts/box/packages"
+	if got := m.updater().declaredBy("neovim"); got != want {
+		t.Errorf("declared by %q, want %q", got, want)
 	}
 }
 

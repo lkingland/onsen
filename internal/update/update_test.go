@@ -366,9 +366,11 @@ func (m *machine) pacmanQuery(a []string) (string, error) {
 				out = append(out, p)
 			}
 		}
+	case a[0] == "-Slq":
+		out = []string{"hyprland"}
 	case a[0] == "-Sddp":
-		if m.noBuild[a[len(a)-1]] {
-			return "", errors.New("target not found")
+		if p := a[len(a)-1]; m.noBuild[p] {
+			return "error: target not found: " + p + "\n", errors.New("exit status 1")
 		}
 	case a[0] == "-Qlq":
 		out = m.starter
