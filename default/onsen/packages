@@ -54,7 +54,6 @@ jujutsu
 git-delta
 difftastic
 github-cli
-gitea-cli            # tea, the fleet's canonical path for Gitea pull requests (Hamr#361); the repo renamed it from tea, which it replaces and provides
 aur:hunk-bin
 
 # --- Languages and builds ------------------------------------------------------------
@@ -95,7 +94,6 @@ tflint
 podman
 lazydocker
 aur:linode-cli       # config/bash/tools wraps it
-aur:nak-bin          # nostr CLI
 
 # --- Secrets ---------------------------------------------------------------------------------
 bitwarden
@@ -103,10 +101,8 @@ bitwarden-cli        # config/bash/tools reads tokens through bw
 veracrypt
 
 # --- Fleet services -----------------------------------------------------------------------------
-protonmail-bridge-core
 python-pytorch-opt-rocm   # hamr-detect on the GPU
 python-torchvision
-perl-image-exiftool  # the curator
 ollama-rocm          # the embedder; runs CPU-only today (HIP hidden), ROCm keeps the GPU an option
 
 # --- Dictation --------------------------------------------------------------------------------
@@ -123,7 +119,6 @@ brave-bin            # Brave, the default browser; migration 1791972924 runs oma
 signal-desktop
 slack-desktop
 claude-desktop
-openai-codex         # Codex CLI; was a mise tool here, and upstream's migration #19917 made it a package
 grok-cli             # the harness the Functions coders run on (hamr Agent=grok); a package since upstream #19917
 claude-code          # Claude Code, the harness most of the hamr fleet runs on; a package since upstream #19917
 spotify
@@ -134,7 +129,6 @@ chromium             # kept as a plain fallback browser after upstream dropped i
 owe-lockfeed         # OWE's lock-screen live wallpaper; Omarchy migration 1789764927 installs it beside owe, but upstream's base list names only owe
 
 # --- Tools ---------------------------------------------------------------------------------------------
-python-curl_cffi     # lets yt-dlp impersonate a browser, so YouTube rate-limits yt-transcript's caption downloads less
 dust
 duf
 tree
@@ -182,4 +176,3 @@ udiskie              # remove after the new automounter is proven
 
 # --- Built by hand from their own checkouts ----------------------------------
 local:onsen-matrix   # the screensaver: ~/src/kingland.io/onsen-matrix, makepkg -D pkg -si
-local:hugr           # the hugr web app in a desktop window: ~/Work/hugr/pkgbuild, pacman -U the built package

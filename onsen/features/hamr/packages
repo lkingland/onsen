@@ -1,0 +1,21 @@
+# The hamr feature's packages, added to default/onsen/packages (and in its
+# format) on a host that switches the feature on.
+
+# --- Version control and review ----------------------------------------------------
+gitea-cli            # tea, the fleet's canonical path for Gitea pull requests (Hamr#361); the repo renamed it from tea, which it replaces and provides
+
+# --- Network and infrastructure ------------------------------------------------------------
+aur:nak-bin          # nostr CLI
+
+# --- Fleet services -----------------------------------------------------------------------------
+protonmail-bridge-core
+perl-image-exiftool  # the curator
+
+# --- Desktop apps -----------------------------------------------------------------------------------
+openai-codex         # Codex CLI; was a mise tool here, and upstream's migration #19917 made it a package
+
+# --- Tools ---------------------------------------------------------------------------------------------
+python-curl_cffi     # lets yt-dlp impersonate a browser, so YouTube rate-limits yt-transcript's caption downloads less
+
+# --- Built by hand from their own checkouts ----------------------------------
+local:hugr           # the hugr web app in a desktop window: ~/Work/hugr/pkgbuild, pacman -U the built package

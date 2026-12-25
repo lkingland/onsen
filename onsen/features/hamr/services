@@ -1,0 +1,4 @@
+# The hamr feature's services, added to default/onsen/services (and in its
+# format) on a host that switches the feature on.
+
+user hamr.service                              # the agent fleet after every login: hamr-spawn resurrect --all (tree/config/systemd/user)
