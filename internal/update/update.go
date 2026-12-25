@@ -103,8 +103,8 @@ type Config struct {
 	// QuattroInstall is the installed copy of Quattro's install lists:
 	// /usr/share/omarchy/install.
 	QuattroInstall string
-	// Identity is where the machine's identity files are copied:
-	// ~/state/identity. Roots is the set; nil means identity.Roots.
+	// Identity is where identity files are copied, each host's in a
+	// directory of its own: ~/state/identity. Roots is the set; nil means identity.Roots.
 	Identity string
 	Roots    []identity.Root
 	// HostnameFile is /etc/hostname, which names this machine's host in the
@@ -982,7 +982,6 @@ func (u *Updater) finish(ctx context.Context) error {
 	return nil
 }
 
-// Identity is the Store for this machine.
 // Diff is what onsen diff shows: every file the edition ships whose live
 // copy differs, the drift-ignore list included, and the local files below
 // an ignored path.
@@ -997,12 +996,102 @@ func (u *Updater) Diff(ctx context.Context) ([]skel.Entry, error) {
 	return skel.Diff(trees)
 }
 
-func (u *Updater) Identity() identity.Store {
+// Identity is this host's Store, reading the layers first if nothing has:
+// they say which host this is.
+func (u *Updater) Identity(ctx context.Context) (identity.Store, error) {
+	if u.layers == nil {
+		if err := u.readLayers(ctx); err != nil {
+			return identity.Store{}, err
+		}
+	}
 	roots := u.Roots
 	if roots == nil {
 		roots = identity.Roots(u.Home)
 	}
-	return identity.Store{Dir: u.Config.Identity, User: u.User, Roots: roots, Run: u.Run}
+	return identity.Store{Dir: filepath.Join(u.Config.Identity, u.layers.Host.Name), User: u.User, Roots: roots, Run: u.Run}, nil
+}
+
+// adoptIdentity moves the copies kept before each host had a directory into
+// this host's, when they are shown to be its own. Any others are left alone,
+// and nothing reads them.
+func (u *Updater) adoptIdentity(st identity.Store) error {
+	flat, err := st.Flat()
+	if err != nil {
+		return err
+	}
+	switch {
+	case len(flat.Entries) == 0:
+		return nil
+	case !flat.Ours:
+		u.notOurs(st, flat)
+		return nil
+	}
+	u.say("Moving this machine's identity copies (%s) from %s into %s.", strings.Join(flat.Entries, ", "), flat.Dir, st.Dir)
+	return st.Adopt(flat)
+}
+
+func (u *Updater) notOurs(st identity.Store, flat identity.Flat) {
+	u.say("The identity copies directly under %s (%s) are not shown to be this machine's: their SSH host public keys are not the live ones. They are left alone and nothing is restored from them. If they are its own, move them into %s by hand.", flat.Dir, strings.Join(flat.Entries, ", "), st.Dir)
+}
+
+// CompareIdentity is what onsen identity shows: each identity file that
+// differs from its copy or is on one side only. With capture it refreshes
+// the copies from the live files, taking in the old layout's first as an
+// update does; without, it changes nothing and says what an update would
+// move.
+func (u *Updater) CompareIdentity(ctx context.Context, capture bool) error {
+	st, err := u.Identity(ctx)
+	if err != nil {
+		return err
+	}
+	if capture {
+		if err := u.adoptIdentity(st); err != nil {
+			return fmt.Errorf("identity: %w", err)
+		}
+	} else {
+		flat, err := st.Flat()
+		if err != nil {
+			return err
+		}
+		switch {
+		case len(flat.Entries) == 0:
+		case !flat.Ours:
+			u.notOurs(st, flat)
+		default:
+			u.say("The next update moves this machine's identity copies into its own directory, by rename:")
+			for _, e := range flat.Entries {
+				fmt.Fprintf(u.Out, "    %s -> %s\n", filepath.Join(flat.Dir, e), filepath.Join(st.Dir, e))
+			}
+			if !exists(st.Dir) {
+				st.Dir = flat.Dir // where the copies compared below still are
+			}
+		}
+	}
+	files, err := st.Scan(ctx)
+	if err != nil {
+		return err
+	}
+	same := 0
+	for _, f := range files {
+		switch {
+		case f.Same:
+			same++
+		case !f.Live:
+			fmt.Fprintf(u.Out, "copy only  %s\n", f.Path)
+		case !f.Copy:
+			fmt.Fprintf(u.Out, "live only  %s\n", f.Path)
+		default:
+			fmt.Fprintf(u.Out, "differ     %s\n", f.Path)
+		}
+		if capture && f.Live && !f.Same {
+			if err := st.Capture(ctx, f); err != nil {
+				return err
+			}
+			fmt.Fprintf(u.Out, "captured   %s\n", f.Path)
+		}
+	}
+	fmt.Fprintf(u.Out, "%d of %d the same as in %s\n", same, len(files), st.Dir)
+	return nil
 }
 
 // identity keeps the machine's identity files (package identity) in step
@@ -1016,7 +1105,13 @@ func (u *Updater) Identity() identity.Store {
 // the copies are refreshed from live, and a copy with no live file is only
 // reported.
 func (u *Updater) identity(ctx context.Context) error {
-	st := u.Identity()
+	st, err := u.Identity(ctx)
+	if err != nil {
+		return err
+	}
+	if err := u.adoptIdentity(st); err != nil {
+		return fmt.Errorf("identity: %w", err)
+	}
 	files, err := st.Scan(ctx)
 	if err != nil {
 		return err
@@ -1028,7 +1123,7 @@ func (u *Updater) identity(ctx context.Context) error {
 		case f.Live && f.Copy && f.Same:
 		case !f.Live:
 			if !first {
-				u.say("%s has a copy under %s but is not on the machine; restore it by hand or remove the copy.", f.Path, u.Config.Identity)
+				u.say("%s has a copy under %s but is not on the machine; restore it by hand or remove the copy.", f.Path, st.Dir)
 				continue
 			}
 			u.say("Restoring %s.", f.Path)
@@ -1046,7 +1141,7 @@ func (u *Updater) identity(ctx context.Context) error {
 	}
 	if len(conflicts) > 0 {
 		list(u.Err, conflicts)
-		return fmt.Errorf("identity: these are already on the machine and differ from their copies under %s. Remove the one that is not this machine's and run again", u.Config.Identity)
+		return fmt.Errorf("identity: these are already on the machine and differ from their copies under %s. Remove the one that is not this machine's and run again", st.Dir)
 	}
 	return nil
 }

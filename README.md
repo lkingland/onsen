@@ -86,7 +86,7 @@ It also stops if a package is explicitly installed that neither Quattro's instal
 3. Builds `omarchy-dev` and `omarchy-settings-dev` from this tree with upstream's PKGBUILDs (`~/src/kingland.io/omarchy-pkgs`), signs them with the YubiKey, and publishes them to the local `[onsen]` repository at `/var/lib/omarchy-onsen`. `[onsen]` is kept the first repository, since `[omarchy]` carries packages with the same names.
 4. Removes the packages the edition takes away and runs the stock `omarchy update` unattended.
 5. Installs the declared packages that are missing: repository ones with pacman, `aur:` ones with yay. A `local:` one is built by hand from its own checkout, so it is only named when missing.
-6. Keeps the machine's identity files in step with their copies under `~/state/identity`: the tailnet node key, the SSH host keys, the Syncthing device, the Bluetooth pairings, and the touch-to-sudo enrolment. Live wins and the copy is refreshed from it; on a fresh install a copy fills what is missing, so a rebuilt machine comes back as itself.
+6. Keeps the machine's identity files in step with their copies under `~/state/identity/<host>`: the tailnet node key, the SSH host keys, the Syncthing device, the Bluetooth pairings, and the touch-to-sudo enrolment. Live wins and the copy is refreshed from it; on a fresh install a copy fills what is missing, so a rebuilt machine comes back as itself. No machine reads another's directory. Copies from before there was one per host, directly under `~/state/identity`, are moved into it once, and only if the SSH host public keys among them are this machine's.
 7. Copies the config files the new `/etc/skel` ships into `~/.config`, `~/.gnupg`, and `~/.ssh`, removing any it stopped shipping that are unchanged.
 8. Enables the services `default/onsen/services` declares, after the copy so a unit the config ships is in place first. One already enabled but not running is started, since a user unit whose start condition failed at login stays dead until then.
 9. Offers a reboot last, if the update needs one.
@@ -127,7 +127,7 @@ To bring a fresh install of stock Quattro onto the edition:
 6. In the checkout, `go install ./cmd/onsen` and run `~/go/bin/onsen update`. The PATH line that finds `~/go/bin` ships with that first run and takes effect at the next login.
 7. Accept the reboot it offers and run it once more; the second run should find no drift.
 
-A machine being rebuilt first copies its `~/state` (and the other home folders) back from cumulus, so that `onsen update` restores its identity before it enables tailscale and Syncthing. A new machine has nothing to restore, and that run captures its identity.
+A machine being rebuilt first copies its `~/state` (and the other home folders) back from cumulus, so that `onsen update` restores its identity before it enables tailscale and Syncthing. A new machine has no directory under `~/state/identity`, so its first run restores nothing and its second captures its identity.
 
 ### System
 

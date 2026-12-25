@@ -131,53 +131,33 @@ func defaults(fork, pkgbuilds, host string) (update.Config, error) {
 
 func identityCmd(stdout io.Writer) *cobra.Command {
 	var capture bool
+	var fork, host string
 	cmd := &cobra.Command{
 		Use:   "identity",
 		Short: "Compare the machine's identity files with their copies",
 		Long: `Compare the files that make this machine itself (the tailnet node key,
 the SSH host keys, the Syncthing device, the Bluetooth pairings, the
-touch-to-sudo enrolment) with their copies under ~/state/identity, and
-list each that differs or is on one side only.
+touch-to-sudo enrolment) with their copies under ~/state/identity/<host>,
+and list each that differs or is on one side only. Copies still directly
+under ~/state/identity, from before each host had a directory, are named
+with where the next update moves them, if they are this machine's.
 
 onsen update keeps the two in step on every run, with the live file
 winning. --capture does the live-to-copy half now, for a backup before a
 rebuild.`,
 		Args: cobra.NoArgs,
 		RunE: func(cmd *cobra.Command, _ []string) error {
-			cfg, err := defaults("", "", "")
+			cfg, err := defaults(fork, "", host)
 			if err != nil {
 				return err
 			}
 			u := &update.Updater{Config: cfg, Run: system, Out: stdout, Err: cmd.ErrOrStderr()}
-			st := u.Identity()
-			files, err := st.Scan(cmd.Context())
-			if err != nil {
-				return err
-			}
-			same := 0
-			for _, f := range files {
-				switch {
-				case f.Same:
-					same++
-				case !f.Live:
-					fmt.Fprintf(stdout, "copy only  %s\n", f.Path)
-				case !f.Copy:
-					fmt.Fprintf(stdout, "live only  %s\n", f.Path)
-				default:
-					fmt.Fprintf(stdout, "differ     %s\n", f.Path)
-				}
-				if capture && f.Live && !f.Same {
-					if err := st.Capture(cmd.Context(), f); err != nil {
-						return err
-					}
-					fmt.Fprintf(stdout, "captured   %s\n", f.Path)
-				}
-			}
-			fmt.Fprintf(stdout, "%d of %d the same\n", same, len(files))
-			return nil
+			return u.CompareIdentity(cmd.Context(), capture)
 		},
 	}
 	cmd.Flags().BoolVar(&capture, "capture", false, "refresh the copies from the live files")
+	cmd.Flags().StringVar(&host, hostFlag, "", hostUsage)
+	cmd.Flags().StringVar(&fork, "fork", "", "the fork's checkout (default ~/src/kingland.io/onsen)")
 	return cmd
 }
 
@@ -316,8 +296,8 @@ commits, upstream Omarchy Quattro, and every package.
   3. Build, sign, and publish the edition's packages to [onsen].
   4. Point pacman at [onsen] first; remove what the edition takes away.
   5. Run omarchy update unattended, then install the declared packages,
-     bring the machine's identity files and their copies under ~/state
-     into step (onsen identity --help).
+     bring the machine's identity files and their copies under
+     ~/state/identity/<host> into step (onsen identity --help).
   6. Copy the edition's config into ~/.config, ~/.gnupg, and ~/.ssh, then
      enable the declared services, so a unit the config ships is in place.
 Last, offer the reboot the update needs, if any. sudo is asked for once,

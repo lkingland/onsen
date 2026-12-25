@@ -78,6 +78,9 @@ func baseList(cfg Config, name string) string {
 	return filepath.Join(cfg.Fork, "default/onsen", name)
 }
 
+// store is where this machine's identity copies are.
+func (m *machine) store() string { return filepath.Join(m.cfg.Identity, "box") }
+
 func write(t *testing.T, path, body string) {
 	t.Helper()
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
@@ -504,7 +507,7 @@ func TestFreshInstallRunsEveryStepInOrder(t *testing.T) {
 	// ~/state came back from cumulus with the node key; the machine has
 	// none yet.
 	tailscale := m.cfg.Roots[0].Path
-	write(t, m.cfg.Identity+tailscale, "node\n")
+	write(t, m.store()+tailscale, "node\n")
 	// Stock /etc/skel, and the home the installer seeded from it. The
 	// starter has a directory the edition does not ship (lua/extra).
 	for _, rel := range []string{".config/nvim/lua/config/options.lua"} {
@@ -546,7 +549,7 @@ func TestFreshInstallRunsEveryStepInOrder(t *testing.T) {
 		"omarchy-update-pacman -Sy",
 		"omarchy-update-pacman -S --needed --noconfirm nnn",
 		"yay -S --needed --noconfirm bat-extras",
-		"install -m 600 "+m.cfg.Identity+tailscale+" "+tailscale,
+		"install -m 600 "+m.store()+tailscale+" "+tailscale,
 		"systemctl --user enable --now syncthing.service",
 		"omarchy-update-restart --reboot-only",
 	)
@@ -554,7 +557,7 @@ func TestFreshInstallRunsEveryStepInOrder(t *testing.T) {
 	if body, _ := os.ReadFile(tailscale); string(body) != "node\n" {
 		t.Errorf("tailscaled.state is %q after the restore", body)
 	}
-	if !m.exists(m.cfg.Identity + tailscale) {
+	if !m.exists(m.store() + tailscale) {
 		t.Error("the copy of tailscaled.state is gone")
 	}
 	// The [onsen] that the migration demoted is first again, and pacman
@@ -1055,8 +1058,8 @@ func TestIdentityFirstRunRestoresOnlyWhatIsMissing(t *testing.T) {
 	}
 	ssh := m.cfg.Roots[1].Path
 	write(t, ssh+"/ssh_host_ed25519_key", "new key\n")
-	write(t, m.cfg.Identity+ssh+"/ssh_host_ed25519_key", "old key\n")
-	write(t, m.cfg.Identity+ssh+"/ssh_host_rsa_key", "rsa\n")
+	write(t, m.store()+ssh+"/ssh_host_ed25519_key", "old key\n")
+	write(t, m.store()+ssh+"/ssh_host_rsa_key", "rsa\n")
 
 	u, err := m.update(false)
 	if err == nil || errors.Is(err, ExitCode(1)) || !strings.Contains(err.Error(), "already on the machine and differ") {
@@ -1065,7 +1068,7 @@ func TestIdentityFirstRunRestoresOnlyWhatIsMissing(t *testing.T) {
 	if body, _ := os.ReadFile(ssh + "/ssh_host_ed25519_key"); string(body) != "new key\n" {
 		t.Errorf("the live host key was replaced: %q", body)
 	}
-	if body, _ := os.ReadFile(m.cfg.Identity + ssh + "/ssh_host_ed25519_key"); string(body) != "old key\n" {
+	if body, _ := os.ReadFile(m.store() + ssh + "/ssh_host_ed25519_key"); string(body) != "old key\n" {
 		t.Errorf("the copy was captured over: %q", body)
 	}
 	if body, _ := os.ReadFile(ssh + "/ssh_host_rsa_key"); string(body) != "rsa\n" {
@@ -1110,17 +1113,17 @@ func TestIdentityLaterRunCapturesLive(t *testing.T) {
 	ssh := m.cfg.Roots[1].Path
 	write(t, tailscale, "node\n")
 	write(t, ssh+"/ssh_host_ed25519_key", "key v2\n")
-	write(t, m.cfg.Identity+ssh+"/ssh_host_ed25519_key", "key v1\n")
-	write(t, m.cfg.Identity+ssh+"/ssh_host_rsa_key", "gone live\n")
+	write(t, m.store()+ssh+"/ssh_host_ed25519_key", "key v1\n")
+	write(t, m.store()+ssh+"/ssh_host_rsa_key", "gone live\n")
 
 	u, err := m.update(false)
 	if err != nil {
 		t.Fatalf("%v\n%s%s", err, out(u), errs(u))
 	}
 	for path, want := range map[string]string{
-		m.cfg.Identity + tailscale:                     "node\n",
-		m.cfg.Identity + ssh + "/ssh_host_ed25519_key": "key v2\n",
-		m.cfg.Identity + ssh + "/ssh_host_rsa_key":     "gone live\n",
+		m.store() + tailscale:                     "node\n",
+		m.store() + ssh + "/ssh_host_ed25519_key": "key v2\n",
+		m.store() + ssh + "/ssh_host_rsa_key":     "gone live\n",
 	} {
 		if body, _ := os.ReadFile(path); string(body) != want {
 			t.Errorf("%s is %q, want %q", path, body, want)
@@ -1129,7 +1132,7 @@ func TestIdentityLaterRunCapturesLive(t *testing.T) {
 	if m.exists(ssh + "/ssh_host_rsa_key") {
 		t.Error("a copy with no live file was restored onto a running machine")
 	}
-	if !strings.Contains(out(u), ssh+"/ssh_host_rsa_key has a copy under "+m.cfg.Identity+" but is not on the machine") {
+	if !strings.Contains(out(u), ssh+"/ssh_host_rsa_key has a copy under "+m.store()+" but is not on the machine") {
 		t.Errorf("output:\n%s", out(u))
 	}
 	if sudo := m.f.Matching("sudo install"); len(sudo) != 0 {

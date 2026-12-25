@@ -5,8 +5,10 @@
 // tailnet address, a new host key on every peer, a re-pairing with every
 // device.
 //
-// A copy of each file sits under ~/state/identity at its live path, and
-// syncs with the rest of ~/state. The live file wins: a run refreshes the
+// A copy of each file sits under ~/state/identity/<host> at its live path,
+// and syncs with the rest of ~/state. Each machine has a directory of its
+// own and never looks in another's: a first run would otherwise bring a
+// machine up as someone else. The live file wins: a run refreshes the
 // copy from it, and writes live from the copy only where live is absent,
 // which is what a fresh install is. A pod set up new has nothing to restore
 // and captures its own identity once it runs.
@@ -37,11 +39,14 @@ type Root struct {
 	Mode os.FileMode
 }
 
+// hostKeys matches the SSH host keys' files, public and private.
+const hostKeys = "ssh_host_*"
+
 // Roots is the set for this machine.
 func Roots(home string) []Root {
 	return []Root{
 		{Path: "/var/lib/tailscale/tailscaled.state", Sudo: true, Owner: "root", Mode: 0o600},
-		{Path: "/etc/ssh", Match: "ssh_host_*", Sudo: true, Owner: "root", Mode: 0o600},
+		{Path: "/etc/ssh", Match: hostKeys, Sudo: true, Owner: "root", Mode: 0o600},
 		{Path: "/var/lib/bluetooth", Sudo: true, Owner: "root", Mode: 0o600},
 		{Path: "/etc/fido2/fido2", Sudo: true, Owner: "root", Mode: 0o644},
 		{Path: filepath.Join(home, ".local/state/syncthing/cert.pem"), Mode: 0o600},
@@ -52,7 +57,7 @@ func Roots(home string) []Root {
 
 // Store is the copies under Dir.
 type Store struct {
-	Dir   string // ~/state/identity
+	Dir   string // this host's: ~/state/identity/<host>
 	User  string
 	Roots []Root
 	Run   run.Runner
