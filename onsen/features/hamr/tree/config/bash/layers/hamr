@@ -1,0 +1,7 @@
+# The hamr feature's aliases. ~/.config/bash/rc sources this file on a
+# machine that switches the feature on.
+alias h='hamr'
+alias hd='hamr-dissolve'
+alias hp='hamr-projects'
+alias hs='hamr-spawn'
+alias ht='hamr-status'

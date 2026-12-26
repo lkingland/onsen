@@ -23,7 +23,10 @@ esac
 PATH="$HOME/sh:$PATH"
 export PATH
 # A feature or host may ship a file in ~/.config/bash/layers/: its own
-# environment, in name order.
+# environment and aliases, in name order. Omarchy's aliases that this config
+# drops go first: h is then free for a layer (hamr's), while c and cx are
+# functions below, so no layer may alias them.
+unalias c cx h 2>/dev/null
 for f in ~/.config/bash/layers/*; do
   [[ -r $f ]] && source "$f"
 done
@@ -38,19 +41,13 @@ if command -v atuin &>/dev/null; then
 fi
 
 # --- Aliases -----------------------------------------------------------------
-# Omarchy's own are already in (default/bash/aliases). These replace its
-# c (opencode), cx (claude), and h (herdr).
-unalias c cx h 2>/dev/null
+# Omarchy's own are already in (default/bash/aliases). Its c (opencode), cx
+# (claude) and h (herdr) went above, before the layers.
 alias x='clear'
 alias e='exit'
 alias v='nvim'
 alias s='sudo'
 alias k='kubectl'
-alias h='hamr'
-alias hd='hamr-dissolve'
-alias hp='hamr-projects'
-alias hs='hamr-spawn'
-alias ht='hamr-status'
 cx() { mkdir -p "$1" && builtin cd "$1"; }
 
 # eza (ls, lsa, lt, and lta are Omarchy's)
