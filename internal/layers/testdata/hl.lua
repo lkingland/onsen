@@ -6,6 +6,18 @@
 -- Hyprland's require reports a module that fails to load among its config
 -- errors and carries on, so the stand-in's does too, as an "error" line.
 
+-- What hl.config has set so far, by dotted key, for hl.get_config.
+local set = {}
+local function remember(prefix, values)
+  for key, value in pairs(values) do
+    if type(value) == "table" then
+      remember(prefix .. key .. ".", value)
+    else
+      set[prefix .. key] = value
+    end
+  end
+end
+
 local function text(value)
   local kind = type(value)
   if kind == "function" then
@@ -39,6 +51,11 @@ local function api(name)
     end,
     __call = function(_, ...)
       local args = table.pack(...)
+      if name == "hl.get_config" then
+        return set[args[1]]
+      elseif name == "hl.config" then
+        remember("", args[1])
+      end
       for i = 1, args.n do
         args[i] = text(args[i])
       end
