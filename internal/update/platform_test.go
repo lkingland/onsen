@@ -104,3 +104,36 @@ func TestADeclaredPackageWithNoBuildNamesItsLayer(t *testing.T) {
 		t.Error("the rest of the run did not happen")
 	}
 }
+
+// A package Quattro lists for x86's hardware alone is declared there and
+// nowhere else: installed on a Mac, it is named, and nothing is changed. The
+// test machine has one, linux-omarchy, from omarchy-other.packages.
+func TestAnX86HardwarePackageIsUndeclaredOnAMac(t *testing.T) {
+	named := func(platform string, others ...string) string {
+		t.Helper()
+		m := newMachine(t)
+		m.platform = platform
+		for _, name := range others {
+			write(t, filepath.Join(m.cfg.QuattroInstall, name+".packages"), "linux-omarchy\n")
+		}
+		u := m.updater()
+		err := u.drift(context.Background())
+		if c := m.changes(); c != nil {
+			t.Errorf("%s: changed the machine: %q", platform, c)
+		}
+		if err != nil && err != ExitCode(1) {
+			t.Fatal(err)
+		}
+		return errs(u)
+	}
+	const line = "    undeclared linux-omarchy\n"
+	if got := named("aarch64-apple"); !strings.Contains(got, line) {
+		t.Errorf("a Mac: %q is missing in:\n%s", line, got)
+	}
+	if got := named("x86"); strings.Contains(got, "undeclared") {
+		t.Errorf("x86 names what its own list has:\n%s", got)
+	}
+	if got := named("aarch64-apple", "omarchy-aarch64-apple"); strings.Contains(got, "undeclared") {
+		t.Errorf("a Mac names what a Mac's list has:\n%s", got)
+	}
+}

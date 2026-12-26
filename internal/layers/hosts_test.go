@@ -62,40 +62,23 @@ func TestEveryRealHostComposes(t *testing.T) {
 	}
 }
 
-// unwanted are the layers a laptop like nimbus does not take.
-var unwanted = []string{"features/hamr", "features/ssh-in", "features/gaming", "hosts/aurora"}
-
-// What a laptop like nimbus would get: a host with apps and inference
-// alone, over the fork's real lists and layers, composes no list line that
-// only the layers it does not switch on, or aurora's host layer, carry.
-// Their files are TestTheBaseHoldsNoUnwantedLayersFiles's to check. A layer
-// may have files alone, as ssh-in does, but together they carry lines, so
-// the check is never empty.
-func TestALaptopGetsNoneOfAurorasLayers(t *testing.T) {
+// Nimbus, over the fork's real lists and layers, composes no list line that
+// only a layer it does not take carries. Their files are
+// TestTheBaseHoldsNoFileOfALayerNimbusLeavesOut's to check. A layer may have
+// files alone, as ssh-in does, but together they carry lines, so the check is
+// never empty.
+func TestNimbusGetsNoListLineOfALayerItLeavesOut(t *testing.T) {
 	for _, platform := range standingPlatforms {
 		t.Run(platform, func(t *testing.T) {
-			root := t.TempDir()
-			for _, d := range []string{"default/onsen", "onsen/features", "onsen/platforms"} {
-				if err := os.CopyFS(filepath.Join(root, d), os.DirFS(filepath.Join(repo, d))); err != nil {
-					t.Fatal(err)
-				}
-			}
-			host := filepath.Join(root, "onsen/hosts/laptop/host")
-			if err := os.MkdirAll(filepath.Dir(host), 0o755); err != nil {
-				t.Fatal(err)
-			}
-			if err := os.WriteFile(host, []byte("feature apps\nfeature inference\n"), 0o644); err != nil {
-				t.Fatal(err)
-			}
-			s, err := layers.Open(root, "laptop", platform)
+			s, err := layers.Open(repo, "nimbus", platform)
 			if err != nil {
 				t.Fatal(err)
 			}
 			got := composition(t, s)
-			// What the laptop's own layers carry is its own, even where an
-			// unwanted layer carries the same, as a host replacing a
-			// feature's file does. The base is not: an unwanted layer's
-			// line left in the base still reaches the laptop.
+			// What nimbus's own layers carry is its own, even where a layer
+			// it leaves out carries the same, as a host replacing a
+			// feature's file does. The base is not: another layer's line
+			// left in the base still reaches nimbus.
 			own := map[string]bool{}
 			for _, l := range s.Layers[1:] {
 				for _, item := range carries(t, l.Dir) {
@@ -103,33 +86,31 @@ func TestALaptopGetsNoneOfAurorasLayers(t *testing.T) {
 				}
 			}
 			checked := 0
-			for _, l := range unwanted {
+			for _, l := range notTaken(t) {
 				for _, item := range carries(t, filepath.Join(repo, "onsen", l)) {
 					checked++
 					if got[item] && !own[item] {
-						t.Errorf("the laptop gets %s from %s", item, l)
+						t.Errorf("nimbus gets %s from %s", item, l)
 					}
 				}
 			}
 			if checked == 0 {
-				t.Error("the unwanted layers carry no list line, so nothing is checked")
+				t.Error("the layers nimbus leaves out carry no list line, so nothing is checked")
 			}
 		})
 	}
 }
 
 // A file reaches every machine from the base, so the base holds no file of a
-// layer the laptop does not take. A base copy that differs from the layer's
-// is the one the layer replaces whole (monitors.lua, chromium-flags.conf) and
-// is right; a migration has no such pair, so one in both is always a fault.
-func TestTheBaseHoldsNoUnwantedLayersFiles(t *testing.T) {
-	for _, l := range unwanted {
+// layer nimbus does not take. A base copy that differs from the layer's is
+// the one the layer replaces whole (monitors.lua, chromium-flags.conf) and is
+// right; a migration has no such pair, so one in both is always a fault.
+func TestTheBaseHoldsNoFileOfALayerNimbusLeavesOut(t *testing.T) {
+	checked := 0
+	for _, l := range notTaken(t) {
 		tree := filepath.Join(repo, "onsen", l, "tree")
-		paths := files(t, tree)
-		if len(paths) == 0 {
-			t.Errorf("%s carries no file, so nothing of it is checked", l)
-		}
-		for _, rel := range paths {
+		for _, rel := range files(t, tree) {
+			checked++
 			base := filepath.Join(repo, rel)
 			if _, err := os.Lstat(base); errors.Is(err, fs.ErrNotExist) {
 				continue
@@ -142,6 +123,9 @@ func TestTheBaseHoldsNoUnwantedLayersFiles(t *testing.T) {
 				t.Errorf("the base holds %s as %s carries it, so every machine gets it", rel, l)
 			}
 		}
+	}
+	if checked == 0 {
+		t.Error("the layers nimbus leaves out carry no file, so nothing is checked")
 	}
 }
 

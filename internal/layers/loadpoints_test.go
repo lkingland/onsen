@@ -26,18 +26,26 @@ type machine struct {
 // otherwise it is a host with those features and no files of its own.
 func compose(t *testing.T, features ...string) machine {
 	t.Helper()
+	if features == nil {
+		return composeHost(t, "aurora", "x86", "")
+	}
+	return composeHost(t, "laptop", "x86", "feature "+strings.Join(features, "\nfeature ")+"\n")
+}
+
+// composeHost builds host on platform from the fork's own files. hostFile, if
+// not empty, is the host file to give it.
+func composeHost(t *testing.T, host, platform, hostFile string) machine {
+	t.Helper()
 	m := machine{tree: t.TempDir(), home: t.TempDir(), bin: t.TempDir()}
 	for _, d := range []string{"config", "default", "onsen"} {
 		if err := os.CopyFS(filepath.Join(m.tree, d), os.DirFS(filepath.Join(repo, d))); err != nil {
 			t.Fatal(err)
 		}
 	}
-	host := "aurora"
-	if features != nil {
-		host = "laptop"
-		put(t, filepath.Join(m.tree, "onsen/hosts/laptop/host"), "feature "+strings.Join(features, "\nfeature ")+"\n")
+	if hostFile != "" {
+		put(t, filepath.Join(m.tree, "onsen/hosts", host, "host"), hostFile)
 	}
-	s, err := layers.Open(m.tree, host, "x86")
+	s, err := layers.Open(m.tree, host, platform)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -169,7 +177,9 @@ func TestALaptopLoadsOnlyItsOwnLayers(t *testing.T) {
 	hasNot(t, "hyprland", m.hyprland(t), "Thunderbird", "jetkvm", "error ")
 	hasNot(t, "tmux", m.tmux(t), "hamr-notify", "hamr-status", "@hugr_state")
 	hasNot(t, "bash", m.bash(t, `declare -p`), "ANDROID_", sdk)
-	has(t, "hyprland with apps", compose(t, "apps").hyprland(t), "Thunderbird")
+	apps := compose(t, "apps").hyprland(t)
+	has(t, "hyprland with apps", apps, "Thunderbird")
+	hasNot(t, "hyprland with apps", apps, "jetkvm")
 }
 
 func TestAMissingOrEmptyLayersDirectoryIsSilent(t *testing.T) {
