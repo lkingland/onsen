@@ -5,9 +5,13 @@ Documentation=file://%h/.config/llama/qwen4.ini
 [Service]
 # Loopback only (the tailnet-only rule). One model at a time; an idle model
 # sleeps after 30 idle min, so ComfyUI (hamr-img) can have the VRAM; a reload
-# takes ~20 s. hamr-detect fits beside a loaded IQ4_XS model (measured 12-18).
+# takes ~20 s. The split leaves room for the screensaver (3 GB) and a desktop
+# of 5 GB beside a loaded IQ4_XS model (measured 12-26).
 # The CPU/GPU split is here, not in the ini: presets cannot carry placement.
-ExecStart=/usr/bin/llama-server --models-preset %h/.config/llama/qwen4.ini --models-max 1 --parallel 1 --sleep-idle-seconds 1800 -ngl 999 --n-cpu-moe 14 --host 127.0.0.1 --port 9931
+ExecStart=/usr/bin/llama-server --models-preset %h/.config/llama/qwen4.ini --models-max 1 --parallel 1 --sleep-idle-seconds 1800 -ngl 999 --n-cpu-moe 22 --host 127.0.0.1 --port 9931
+# The experts in RAM run on the CPU, beside the agents' builds: with every core
+# busy, a reply ran at 2 tok/s at the default weight and 20 at this one.
+CPUWeight=2000
 Restart=on-failure
 RestartSec=5
 
