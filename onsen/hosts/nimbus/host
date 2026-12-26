@@ -1,0 +1,6 @@
+# nimbus
+
+# Features, in the order they apply.
+feature apps
+feature inference
+feature laptop
