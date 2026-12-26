@@ -618,7 +618,7 @@ func (u *Updater) drift(ctx context.Context) error {
 		fmt.Fprintf(u.Err, "==> This machine differs from the edition. %s.\n", u.unchanged())
 		list(u.Err, drift)
 		list(u.Err, []string{
-			"Commit each change to the fork (a package goes in default/onsen/packages),",
+			"Commit each change to the fork (a package goes in default/onsen/packages or a layer's),",
 			"or undo it, then run again.",
 		})
 		return ExitCode(1)
