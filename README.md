@@ -2,9 +2,9 @@
   <img src="docs/onsen-logo.svg" alt="Omarchy: Onsen Edition. The hot-spring sign and the word ONSEN in glowing pixel blocks, above 温泉." width="100%">
 </p>
 
-**Omarchy Quattro, drawn hot and quiet.** Onsen is a personal edition of [Omarchy](https://omarchy.org), DHH's beautiful, fun & agentic Linux distribution. It keeps upstream's desktop and adds a hardware-key workflow, a two-monitor desk, and a home for a fleet of coding agents. One command keeps it all rebased onto upstream.
+**Omarchy Quattro, drawn hot and quiet.** Onsen is a personal edition of [Omarchy](https://omarchy.org), DHH's beautiful, fun & agentic Linux distribution. It keeps upstream's desktop and adds a hardware-key workflow, a two-monitor desk, a laptop to match, and a home for a fleet of coding agents. One command keeps it all rebased onto upstream.
 
-> **Inspiration for your own agent, not a template to clone.** Onsen is one person's machine, written down in full. It isn't meant to be cloned and edited line by line. Point your own agent at this repository, tell it which ideas you like, and let it build them into your setup in its own way. The [In depth](#in-depth) section is written for exactly that reader.
+> **Inspiration for your own agent, not a template to clone.** Onsen is one person's machines, a desk and a laptop, written down in full. It isn't meant to be cloned and edited line by line. Point your own agent at this repository, tell it which ideas you like, and let it build them into your setup in its own way. The [In depth](#in-depth) section is written for exactly that reader.
 
 **Pairs with [onsen-matrix](https://github.com/lkingland/onsen-matrix),** the edition's screensaver. It renders the Matrix's rain as a 3D space you walk through: columns of the Lotus Sutra fall near and far across every display, and it ends the instant you touch anything. On Onsen it is the Screensaver entry in the Super+Esc menu under System. The stock ASCII screensaver is the Builtin Screensaver entry.
 
@@ -51,10 +51,10 @@ To run the edition as it is:
 
 1. Install stock Omarchy Quattro.
 2. On the lead, make the machine's host file with `onsen host new <name>`, then run `onsen update`, which pushes it.
-3. With the YubiKey inserted, download `bootstrap.sh` from this repo and run it. It ends with the first `onsen update`.
+3. With the YubiKey inserted, download `bootstrap.sh` from this repo and run it with `--no-update`. Read what `onsen update --check` names, then run `onsen update`.
 4. Reboot when it offers, then run `onsen update` once more. The second run finds no drift.
 
-What the script does, step by step, is under [Bringing a machine onto the edition](#bringing-a-machine-onto-the-edition).
+The commands, and what the script does step by step, are under [Bringing a machine onto the edition](#bringing-a-machine-onto-the-edition).
 
 ---
 
@@ -79,7 +79,7 @@ The other verbs:
 - has a new file beside it in a directory the edition ships into (`default/onsen/drift-ignore` lists the paths apps write themselves);
 - or sits below a directory that is a link (it never writes through one).
 
-It also stops if a package is explicitly installed that neither Quattro's install lists nor `default/onsen/packages` declares. Stock `omarchy` and `omarchy-settings` are allowed, since the same run replaces them.
+It also stops if a package is explicitly installed that neither Quattro's install lists, nor `default/onsen/packages`, nor a layer's `packages` declares. Stock `omarchy` and `omarchy-settings` are allowed, since the same run replaces them.
 
 **What a run does, in order.** The lead ends its run by pushing `master`, just before the reboot is offered.
 1. On the lead, rebases these commits onto upstream Quattro (they are pushed, so jj would call them immutable; the rebase overrides that) and stops on a conflict. On any other machine, moves the checkout to `origin`'s commit instead, and does it before the checks above ([The lead and its followers](#the-lead-and-its-followers)).
@@ -89,7 +89,7 @@ It also stops if a package is explicitly installed that neither Quattro's instal
 5. Installs the declared packages that are missing: repository ones with pacman, `aur:` ones with yay. A `local:` one is built by hand from its own checkout, so it is only named when missing.
 6. Keeps the machine's identity files in step with their copies under `~/state/identity/<host>`: the tailnet node key, the SSH host keys, the Syncthing device, the Bluetooth pairings, and the touch-to-sudo enrolment. Live wins and the copy is refreshed from it; on a fresh install a copy fills what is missing, so a rebuilt machine comes back as itself. An update never touches another machine's directory. Copies from before there was one per host, directly under `~/state/identity`, are moved into it once, and only if the SSH host public keys among them are this machine's.
 7. Copies the config files the new `/etc/skel` ships into `~/.config`, `~/.gnupg`, and `~/.ssh`, removing any it stopped shipping that are unchanged, and a directory that leaves empty.
-8. Enables the services `default/onsen/services` declares, after the copy so a unit the config ships is in place first. One already enabled but not running is started, since a user unit whose start condition failed at login stays dead until then.
+8. Enables the services `default/onsen/services` and the layers' declare, after the copy so a unit the config ships is in place first. One already enabled but not running is started, since a user unit whose start condition failed at login stays dead until then.
 9. Offers a reboot last, if the update needs one.
 
 **How it behaves.**
@@ -131,21 +131,27 @@ One machine leads: the one whose host file says `lead`. Only it rebases onto ups
 
 ### Bringing a machine onto the edition
 
-First make the machine's host file, on the lead (`onsen host new <name>`), and run `onsen update` there, which pushes it. Then, on a fresh install of stock Quattro with that hostname, with the YubiKey inserted:
+In this order, for a new machine:
 
-```
-curl -fsSLO https://raw.githubusercontent.com/lkingland/onsen/master/bootstrap.sh
-bash bootstrap.sh
-```
+1. **On the lead,** `onsen host new <name>`: the machine's host file, with its features. Anything else of its own goes in `onsen/hosts/<name>` now or later.
+2. **On the lead,** `onsen update`, which pushes it.
+3. **On the machine,** a fresh install of stock Quattro with that hostname, with the YubiKey inserted, and stopping short of the first update:
 
-It does the following, on x86 and ARM alike. A step already done is skipped, so it can be run again:
+   ```
+   curl -fsSLO https://raw.githubusercontent.com/lkingland/onsen/master/bootstrap.sh
+   bash bootstrap.sh --no-update
+   ```
+4. **Read what it would do:** `~/go/bin/onsen update --check` changes nothing. It names each of stock's config files changed, removed or added to by hand, and each installed package no list declares; an update stops on the same ones until each is in the fork or undone. A file stock does not ship and the edition does, such as `~/.ssh/config`, is not named: the update replaces it and keeps the old copy.
+5. **Then** `~/go/bin/onsen update`, and the reboot it offers.
+
+Without `--no-update`, the script goes on into the first update by itself. It does the following, on x86 and ARM alike. A step already done is skipped, so it can be run again:
 1. Installs `pcsclite`, `ccid`, `jujutsu`, and `go`; enables `pcscd.socket`.
 2. Imports the signing key's public half from GitHub (the card has no key URL). The script names the key by its full fingerprint.
 3. Builds and enables smartsocket from its own repo, which provides `pinentry-smart`.
 4. Clones this repo colocated as `~/src/kingland.io/onsen`, with the `upstream` remote, and upstream's `omarchy-pkgs` beside it.
 5. Installs `onsen` and runs the first `onsen update`. The PATH line that finds `~/go/bin` ships with that first run and takes effect at the next login.
 
-It builds nothing from smartsocket's checkout or this one unless the commit is signed by that key and the checkout is unchanged, and it checks this one on every run. `--no-update` stops before the first update, so `onsen update --check` can show first what it would do. The script stops, before installing anything, when no card answers.
+It builds nothing from smartsocket's checkout or this one unless the commit is signed by that key and the checkout is unchanged, and it checks this one on every run. The script stops, before installing anything, when no card answers.
 
 Stock 4.0.4 ships no `omarchy-hw-platform`, which `onsen` asks for the platform before the fork's package provides it. There the script stops after cloning and prints the command that copies the edition's into `~/.local/bin`. Remove the copy after the first update.
 
@@ -169,20 +175,20 @@ A machine being rebuilt first copies its `~/state` (and the other home folders) 
 
 - **Config reset.** `omarchy-reinstall-configs` replays a copy of `/etc/skel` with `~/.ssh` and `~/.gnupg` removed. Those trees are `onsen update`'s to keep, with a record of what it wrote; the replay has none and would clobber.
 - **SSH out.** `~/.ssh/config` ships from `etc/skel/.ssh/config`, and `onsen update` keeps it current as it does `~/.config`. GitHub and gitea pin `IdentityAgent` to smartsocket's socket at the standard gpg-agent path, so a session that arrived with a forwarded agent still offers the card key and not the first key of the agent it brought. `Host *` is last, so the tighter stratus keepalives win. `~/.ssh/config.d/*.conf` is included first and never managed.
-- **GnuPG.** `pinentry-smart` forwards the PIN to nimbus when that socket is up, and otherwise uses `PINENTRY_SMART_FALLBACK` (`/usr/bin/pinentry`, Arch's chooser, which picks the themed `pinentry-gnome3` on this desktop; set by the gpg-agent-local drop-in `config/systemd/user/gpg-agent-local.service.d/10-pinentry-fallback.conf`, which ships with `~/.config`). scdaemon uses pcscd and disables PIV so the PIN stays cached; the PIN cache is a day. The confs ship in `/etc/skel/.gnupg`, and `onsen update` manages `~/.gnupg` and `~/.ssh` exactly as it manages `~/.config`.
+- **GnuPG.** `pinentry-smart` sends the PIN prompt to the machine an SSH session came from, when that session forwards its pinentry socket, and otherwise uses `PINENTRY_SMART_FALLBACK` (`/usr/bin/pinentry`, Arch's chooser, which picks the themed `pinentry-gnome3` on this desktop; set by the gpg-agent-local drop-in `config/systemd/user/gpg-agent-local.service.d/10-pinentry-fallback.conf`, which ships with `~/.config`). scdaemon uses pcscd and disables PIV so the PIN stays cached; the PIN cache is a day. The confs ship in `/etc/skel/.gnupg`, and `onsen update` manages `~/.gnupg` and `~/.ssh` exactly as it manages `~/.config`.
 - **pcscd.** The wheel rule for pcscd is package-owned at `etc/polkit-1/rules.d/99-pcscd-wheel.rules`. `pcsclite` and `ccid` are declared packages and `pcscd.socket` a declared service; smartsocket (`pinentry-smart`) is built from its own repo.
 - **Git and Jujutsu.** Both sign with OpenPGP subkey `7DB461E762F282F9` on the YubiKey, under the same name and email. Git's `defaultBranch` is `main`. Jujutsu keeps git-style diffs through delta, and runs difftastic as `jj ds` and `jj dd`. Files: `config/git/config`, `config/jj/config.toml`.
-- **SSH in.** Keys only, no root, and only over the tailnet. `onsen/features/ssh-in/tree/etc/ssh/sshd_config.d/50-onsen.conf` turns off passwords and keeps `StreamLocalBindUnlink yes`, so Nimbus can forward its gpg-agent socket again after a dropped session. Migration `1791830300` enables sshd and lets 22/tcp and mosh (60000-61000/udp, declared in `default/onsen/packages`) in on `tailscale0` only; stock `omarchy-setup-security-sshd` would open 22 on every interface.
+- **SSH in.** Keys only, no root, and only over the tailnet. `onsen/features/ssh-in/tree/etc/ssh/sshd_config.d/50-onsen.conf` turns off passwords and keeps `StreamLocalBindUnlink yes`, so a client that forwards its gpg-agent socket can do so again after a dropped session. Migration `1791830300` enables sshd and lets 22/tcp and mosh (60000-61000/udp, declared in `default/onsen/packages`) in on `tailscale0` only; stock `omarchy-setup-security-sshd` would open 22 on every interface.
 
 ### Hyprland
 
-Keys, input, and gestures sit in the user override files stock provides, `config/hypr/bindings.lua` and `input.lua`, so `default/hypr` stays upstream's. Thunderbird's window rules are the apps feature's (`onsen/features/apps/tree/config/hypr/layers/apps.lua`), and the JetKVM's keyboard is aurora's (`onsen/hosts/aurora/tree/config/hypr/layers/aurora.lua`).
+Keys, input, and gestures sit in the user override files stock provides, `config/hypr/bindings.lua` and `input.lua`, so `default/hypr` stays upstream's. Thunderbird's window rules are the apps feature's (`onsen/features/apps/tree/config/hypr/layers/apps.lua`), the JetKVM's keyboard is aurora's (`onsen/hosts/aurora/tree/config/hypr/layers/aurora.lua`), and Caps Lock and Control are swapped on a laptop's built-in keyboard by the laptop feature (`onsen/features/laptop/tree/config/hypr/layers/laptop.lua`), which lists each by name.
 
 - **Workspaces and monitors.** Each monitor has workspaces 1-10 of its own, as upstream ships it (`default/hypr/monitor-workspaces.lua`), so Super + number is a workspace on the focused monitor. Super + Ctrl + number focuses monitor N (stock opens the bar's Nth panel; the letter binds for the panels stay).
 - **Keys.** HJKL focuses and Shift+HJKL moves the window. Togglesplit is Ctrl+J and the keybindings menu is Shift+Ctrl+K. Q is the previous workspace on the focused monitor and E the next, like upstream's Super + Tab, and W still closes. The workspace-layout cycle, including its floating mode, has no key: L is focus-right. Ctrl+K stays Herdr and Ctrl+L the lock. Compose is Right Alt and key repeat is 40/200.
 - **Trackpad.** Natural scroll, two-finger click, scroll factor 0.4, drag-lock in libinput's timeout mode, and tap-and-drag. A trackpad swipe keeps going past the end workspaces.
 - **Borders and gaps.** Outer gap 5 (the LG TVs clip their edges), inner gap 3, no border and no rounding. The 6 px seam is what lets a drag on it resize, and Super + Ctrl + a left-drag resizes from anywhere in a window.
-- **Display.** The desk is a 42" 4K at scale 1.25, and GDK scale stays 2. `config/hypr/monitors.lua` alone sets every monitor (`omarchy_monitor_panel_settings = false`, upstream's switch): the LG TVs report the same make, model and serial, so the top bar's monitor panel can't tell them apart, and the connector in that file is the only stable handle. A panel change lasts until Hyprland reloads.
+- **Display.** The desk is a 42" 4K at scale 1.25, and GDK scale stays 2. `onsen/hosts/aurora/tree/config/hypr/monitors.lua` alone sets every monitor (`omarchy_monitor_panel_settings = false`, upstream's switch): the LG TVs report the same make, model and serial, so the top bar's monitor panel can't tell them apart, and the connector in that file is the only stable handle. A panel change lasts until Hyprland reloads.
 - Files: `default/hypr/bindings/tiling.lua`, `default/hypr/bindings/utilities.lua`, `default/hypr/input.lua`, `default/hypr/looknfeel.lua`, `onsen/hosts/aurora/tree/config/hypr/monitors.lua`.
 
 **The bar.** It sits on the bottom edge and overlays, so it never reserves a strip and showing or hiding it never moves tiled windows.
@@ -192,7 +198,7 @@ Keys, input, and gestures sit in the user override files stock provides, `config
 - Super+Shift+Space shows or hides it, and upstream keeps that choice across login. When it is shown it may cover tmux.
 - Files: `config/omarchy/shell.json`, `shell/plugins/bar/Bar.qml` (the `overlay` property).
 
-**JetKVM.** The KVM's screen on the second DisplayPort output is a 1080p monitor at scale 1, placed to the left like any later output and matched by description (`onsen/hosts/aurora/tree/config/hypr/monitors.lua`). Its absolute pointer is narrowed to that screen's share of the layout by a libinput calibration matrix (`onsen/hosts/aurora/tree/etc/udev/rules.d/71-onsen-jetkvm-pointer.rules`), since Hyprland binds only tablets and touchscreens to an output. On its keyboard left Alt is Super (`config/hypr/input.lua`), because a Mac client keeps Command for itself.
+**JetKVM.** The KVM's screen on the second DisplayPort output is a 1080p monitor at scale 1, placed to the left like any later output and matched by description (`onsen/hosts/aurora/tree/config/hypr/monitors.lua`). Its absolute pointer is narrowed to that screen's share of the layout by a libinput calibration matrix (`onsen/hosts/aurora/tree/etc/udev/rules.d/71-onsen-jetkvm-pointer.rules`), since Hyprland binds only tablets and touchscreens to an output. On its keyboard left Alt is Super (`onsen/hosts/aurora/tree/config/hypr/layers/aurora.lua`), because a Mac client keeps Command for itself.
 
 **reSpeaker XVF3800.** The 4-mic array at the desk is the agents' audio channel. The logged-in desktop user can reach its USB control interface without sudo (`onsen/hosts/aurora/tree/etc/udev/rules.d/62-onsen-respeaker-xvf3800.rules`, uaccess). That grant also covers the device's settings writes and firmware update. Migration `1798034584` retires the hand-made copy installed on 2026-12-23. The record is in the wiki, Present/I12E/ReSpeaker-XVF3800.
 
@@ -237,10 +243,11 @@ Foot: Shift+Return sends Alt+Return (ESC CR), which tmux hands to Grok as a newl
 Bash, as stock. The edition's config is `config/bash/rc`, sourced from `~/.bashrc` (migration `1791972923` adds the line once; the shipped `.bashrc` stays stock), and `~/.config/bash/rc.d/*` is sourced last so a theme can add its colors. It carries:
 - the aliases and functions: git, eza, systemd, the clipboard, media, a directory stack on `c` and `o`, and `poweroff`, `reboot`, and `shutdown` that ask for the hostname first;
 - atuin as the history, through `bash-preexec`;
+- the fleet's aliases (`h`, `hd`, `hp`, `hs`, `ht`), on a machine with the hamr feature: `onsen/features/hamr/tree/config/bash/layers/hamr`;
 - the Android SDK's variables and PATH, on a machine with the android feature: `onsen/features/android/tree/config/bash/layers/android`;
 - the Bitwarden, Jira, and Linode wrappers in `onsen/features/dev/tree/config/bash/tools`. None holds a secret; tokens are read from Bitwarden when a command runs.
 
-`c`, `cx`, `h`, `ga`, and `gd` replace Omarchy's. `config/atuin` is atuin's settings; its history lives in `~/state`.
+`c`, `cx`, `ga`, and `gd` replace Omarchy's. Its `h` (herdr) is dropped, and is `hamr` with the hamr feature. `config/atuin` is atuin's settings; its history lives in `~/state`.
 
 ### Neovim
 
