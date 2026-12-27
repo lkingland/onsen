@@ -534,3 +534,24 @@ func TestCheckAcceptsForkCopy(t *testing.T) {
 		t.Errorf("without: got %q, want %q", got, want)
 	}
 }
+
+// So is a new file the fork's checkout ships as it is here. One the fork has
+// with other content, or not at all, is still drift.
+func TestCheckAcceptsANewFileTheForkShips(t *testing.T) {
+	b := newBox(t)
+	fork := filepath.Join(filepath.Dir(b.trees.Home), "fork")
+	for _, name := range []string{"same", "other", "absent"} {
+		b.edit(".config/tmux/"+name, "live\n")
+	}
+	b.write(fork, "config/tmux/same", "live\n")
+	b.write(fork, "config/tmux/other", "the fork's\n")
+
+	b.trees.Fork = func(rel string) string { return filepath.Join(fork, rel) }
+	got, err := Check(b.trees)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"new ~/.config/tmux/absent", "new ~/.config/tmux/other"}; !reflect.DeepEqual(got, want) {
+		t.Errorf("got %q, want %q", got, want)
+	}
+}

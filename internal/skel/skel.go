@@ -200,6 +200,17 @@ func (s *state) forkPath(rel string) string {
 	return s.t.Fork(filepath.Join("etc/skel", rel))
 }
 
+// committed reports whether the fork's checkout ships rel as id, what is live:
+// a change on its way in, and not drift.
+func (s *state) committed(rel, id string) (bool, error) {
+	fork := s.forkPath(rel)
+	if fork == "" {
+		return false, nil
+	}
+	has, err := ident(fork)
+	return has != "" && has == id, err
+}
+
 func (s *state) ignored(rel string) bool {
 	for _, re := range s.ignore {
 		if re.MatchString(rel) {
@@ -275,7 +286,7 @@ func parents(rel string) []string {
 //
 //	missing ~/<path>   a managed file is gone
 //	changed ~/<path>   a managed file matches neither the record nor /etc/skel
-//	new ~/<path>       a file beside the managed ones
+//	new ~/<path>       a file beside the managed ones, and not in the fork
 //	new ~/<path>/      a directory beside them
 //
 // Clean means as recorded at the last sync, as /etc/skel ships it now, or
@@ -333,14 +344,10 @@ func Check(t Trees) ([]string, error) {
 				continue
 			}
 		}
-		if fork := s.forkPath(rel); fork != "" {
-			committed, err := ident(fork)
-			if err != nil {
-				return nil, err
-			}
-			if committed != "" && live == committed {
-				continue
-			}
+		if ok, err := s.committed(rel, live); err != nil {
+			return nil, err
+		} else if ok {
+			continue
 		}
 		drift = append(drift, "changed ~/"+rel)
 	}
@@ -386,9 +393,19 @@ func Check(t Trees) ([]string, error) {
 				}
 				continue
 			}
-			if _, ok := base[rel]; !ok && !s.ignored(rel) {
-				drift = append(drift, "new ~/"+rel)
+			if _, ok := base[rel]; ok || s.ignored(rel) {
+				continue
 			}
+			id, err := ident(filepath.Join(live, e.Name()))
+			if err != nil {
+				return nil, err
+			}
+			if ok, err := s.committed(rel, id); err != nil {
+				return nil, err
+			} else if ok {
+				continue
+			}
+			drift = append(drift, "new ~/"+rel)
 		}
 	}
 	return drift, nil

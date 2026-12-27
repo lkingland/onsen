@@ -4,8 +4,9 @@
 //  1. Drift. Every config file /etc/skel ships into ~/.config, ~/.gnupg,
 //     and ~/.ssh
 //     must still match the copy recorded at the last run (or the copy the
-//     installed /etc/skel ships now), and no file or directory may have
-//     appeared beside them. Every explicitly installed package must be
+//     installed /etc/skel ships now, or the fork's own), and no file or
+//     directory may have appeared beside them, a file the fork ships as it
+//     is here aside. Every explicitly installed package must be
 //     declared, by Quattro's install lists or the machine's package lists
 //     (default/onsen/packages and its layers'). A hand
 //     edit or a hand install stops the run here, naming each, before

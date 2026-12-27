@@ -76,7 +76,7 @@ The other verbs:
 
 **What stops a run before it changes anything.** `onsen update` stops first if any config in `~/.config`, `~/.gnupg`, or `~/.ssh` that the edition ships:
 - has been edited by hand (an edit that matches the checkout's copy is a change committed and not yet shipped, so committing drift clears it);
-- has a new file beside it in a directory the edition ships into (`default/onsen/drift-ignore` lists the paths apps write themselves);
+- has a new file beside it in a directory the edition ships into, unless the checkout ships it as it is here (`default/onsen/drift-ignore` lists the paths apps write themselves);
 - or sits below a directory that is a link (it never writes through one).
 
 It also stops if a package is explicitly installed that neither Quattro's install lists, nor `default/onsen/packages`, nor a layer's `packages` declares. Stock `omarchy` and `omarchy-settings` are allowed, since the same run replaces them.
