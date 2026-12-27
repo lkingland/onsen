@@ -247,7 +247,7 @@ Bash, as stock. The edition's config is `config/bash/rc`, sourced from `~/.bashr
 - the Android SDK's variables and PATH, on a machine with the android feature: `onsen/features/android/tree/config/bash/layers/android`;
 - the Bitwarden, Jira, and Linode wrappers in `onsen/features/dev/tree/config/bash/tools`. None holds a secret; tokens are read from Bitwarden when a command runs.
 
-`c`, `cx`, `ga`, and `gd` replace Omarchy's. Its `h` (herdr) is dropped, and is `hamr` with the hamr feature. `config/atuin` is atuin's settings; its history lives in `~/state`.
+`c`, `cx`, `o`, `ga`, and `gd` replace Omarchy's. Its `h` (herdr) is dropped, and is `hamr` with the hamr feature. `config/atuin` is atuin's settings; its history lives in `~/state`.
 
 ### Neovim
 

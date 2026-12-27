@@ -3,6 +3,7 @@ package layers_test
 import (
 	"os"
 	"path/filepath"
+	"regexp"
 	"slices"
 	"strings"
 	"testing"
@@ -112,6 +113,36 @@ func TestTheHamrAliasesAreTheFeatures(t *testing.T) {
 	}
 	has(t, "aurora", aliases(compose(t)), five...)
 	hasNot(t, "a laptop", aliases(compose(t, "apps")), append(five, "alias h=", "alias c=", "alias cx=")...)
+}
+
+// Bash expands an alias where a function of its name is being defined: with
+// Omarchy's o='omarchy' still there, `o() {` defines a function omarchy, and
+// typing the command runs it. So each function the rc defines must be there
+// under its own name.
+func TestNoAliasOfOmarchysRenamesAFunction(t *testing.T) {
+	data, err := os.ReadFile(filepath.Join(repo, "config/bash/rc"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, f := range regexp.MustCompile(`(?m)^([\w-]+)\(\)`).FindAllStringSubmatch(string(data), -1) {
+		names = append(names, f[1])
+	}
+	if !slices.Contains(names, "o") || !slices.Contains(names, "cx") {
+		t.Fatalf("the functions read from the rc lack o or cx: %q", names)
+	}
+	m := compose(t)
+	bash := func(script string) string {
+		return m.run(t, "bash", "--noprofile", "--rcfile", withOmarchys(t, m), "-ic", script)
+	}
+	out := bash("for n in " + strings.Join(names, " ") + " omarchy; do echo \"$n is $(type -t $n)\"; done")
+	for _, n := range names {
+		has(t, "the rc", out, n+" is function\n")
+	}
+	hasNot(t, "the rc", out, "omarchy is function")
+
+	out = bash("cd /usr; c /etc; echo at $PWD; o; echo back at $PWD")
+	has(t, "c and o", out, "at /etc\n", "back at /usr\n")
 }
 
 // withOmarchys is an rc that reads Omarchy's aliases before the edition's rc.

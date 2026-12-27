@@ -24,9 +24,10 @@ PATH="$HOME/sh:$PATH"
 export PATH
 # A feature or host may ship a file in ~/.config/bash/layers/: its own
 # environment and aliases, in name order. Omarchy's aliases that this config
-# drops go first: h is then free for a layer (hamr's), while c and cx are
-# functions below, so no layer may alias them.
-unalias c cx h 2>/dev/null
+# drops go first: h is then free for a layer (hamr's), while c, cx and o are
+# functions below, so no layer may alias them. With o still an alias for
+# omarchy, `o() {` would define a function omarchy.
+unalias c cx h o 2>/dev/null
 for f in ~/.config/bash/layers/*; do
   [[ -r $f ]] && source "$f"
 done
@@ -42,7 +43,7 @@ fi
 
 # --- Aliases -----------------------------------------------------------------
 # Omarchy's own are already in (default/bash/aliases). Its c (opencode), cx
-# (claude) and h (herdr) went above, before the layers.
+# (claude), h (herdr) and o (omarchy) went above, before the layers.
 alias x='clear'
 alias e='exit'
 alias v='nvim'
