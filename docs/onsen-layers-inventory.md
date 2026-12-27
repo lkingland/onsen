@@ -25,7 +25,8 @@ Rows per layer and input. A migration counts twice, once among the paths and onc
 | `inference` | 0 | 0 | 1 | 0 | 0 | **1** |
 | `dev` | 1 | 21 | 1 | 0 | 0 | **23** |
 | `android` | 0 | 4 | 0 | 0 | 0 | **4** |
-| `hamr` | 6 | 7 | 1 | 0 | 2 | **16** |
+| `hamr` | 5 | 7 | 1 | 0 | 1 | **14** |
+| `sudo` | 1 | 0 | 0 | 0 | 1 | **2** |
 | `gaming` | 2 | 7 | 0 | 1 | 1 | **11** |
 | `dictation` | 2 | 2 | 0 | 1 | 1 | **6** |
 | `printing` | 0 | 2 | 0 | 0 | 0 | **2** |
@@ -33,9 +34,10 @@ Rows per layer and input. A migration counts twice, once among the paths and onc
 | `hosts/aurora` | 14 | 12 | 1 | 0 | 2 | **29** |
 | All | 134 | 129 | 8 | 32 | 15 | **318** |
 
-**The base, read with nimbus in mind.** Nimbus takes `apps`, `inference` and `laptop` only. So everything for
+**The base, read with nimbus in mind.** Nimbus took `apps`, `inference` and `laptop` only at the cut; since
+2026-12-27 it also takes `sudo` and `ssh-in`, by the operator's word that day. Everything for
 the agent fleet is in `hamr`, not base, which also means base never has to ask whether a fleet is present:
-- passwordless sudo, and oomd masked;
+- oomd masked (passwordless sudo was here too, and is its own feature, `sudo`, since 2026-12-27);
 - hamr.service, and Claude Code's config in the `state` share;
 - the CPU embedder, and the tmux status segment;
 - the agent harnesses, apart from Claude Code and Grok Build, which the operator wants on every workstation
@@ -216,8 +218,8 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `etc/skel/.gnupg/gpg-agent.conf` | A | base | The YubiKey's gpg setup, which every workstation uses for signing and SSH. |
 | `etc/skel/.gnupg/scdaemon.conf` | A | base | The YubiKey's gpg setup, which every workstation uses for signing and SSH. |
 | `etc/skel/.ssh/config` | A | base | The SSH client config: github, gitea and the operator's hosts through the YubiKey. Nimbus needs the same client. |
-| `etc/ssh/sshd_config.d/50-onsen.conf` | A | ssh-in | The operator's rule (answer 1): SSH in is a feature, and nimbus keeps sshd off. |
-| `etc/sudoers.d/50-onsen-agent-sudo` | A | hamr | Passwordless sudo for wheel, so agents can run privileged steps unattended. A laptop with no fleet should keep sudo's password. |
+| `etc/ssh/sshd_config.d/50-onsen.conf` | A | ssh-in | The operator's rule (answer 1): SSH in is a feature. Nimbus kept sshd off at the cut and takes the feature since 2026-12-27. |
+| `etc/sudoers.d/50-onsen-agent-sudo` | A | sudo | Passwordless sudo for wheel, so agents can run privileged steps unattended. In `hamr` at the cut, so that a laptop with no fleet kept sudo's password; its own feature since 2026-12-27, when the operator wanted it on nimbus too. |
 | `etc/systemd/resolved.conf.d/50-onsen-dns.conf` | A | base | DNS over TLS with a fallback, which suits a laptop on any network. |
 | `etc/systemd/system/ollama.service.d/cpu-embedder.conf` | A | hamr | The plan's "CPU embedder" under `hamr`: hamr-memory's embedder on the CPU. Its reason is ROCm's idle draw on aurora's GPU, and on a host with no GPU it changes nothing. |
 | `etc/udev/rules.d/62-onsen-respeaker-xvf3800.rules` | A | hosts/aurora | Grants access to aurora's reSpeaker array. |
@@ -230,7 +232,7 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `migrations/1791797200.sh` | A | base | A migration: see the migrations table. |
 | `migrations/1791830300.sh` | A | ssh-in | A migration: see the migrations table. |
 | `migrations/1791858700.sh` | A | hamr | A migration: see the migrations table. |
-| `migrations/1791858701.sh` | A | hamr | A migration: see the migrations table. |
+| `migrations/1791858701.sh` | A | sudo | A migration: see the migrations table. |
 | `migrations/1791864400.sh` | A | gaming | A migration: see the migrations table. |
 | `migrations/1791972923.sh` | A | base | A migration: see the migrations table. |
 | `migrations/1791972924.sh` | A | apps | A migration: see the migrations table. |
@@ -474,9 +476,9 @@ A migration keeps its file name when it moves, so aurora does not run it again. 
 | `1788996284` | edited | base | Upstream's: repairs the remote-clipboard provider. The same guard. | Exits at once, as above. |
 | `1791723398` | edited | base | Upstream's: brings in Neovim's transparency files. The same guard. | Exits at once, as above. |
 | `1791797200` | added | base | Creates the bar-off toggle once, so the bar starts hidden. Base looknfeel.lua shows it at the bottom edge. | Creates one flag file under ~/.local/state; the bar starts hidden. |
-| `1791830300` | added | ssh-in | Enables sshd and lets 22/tcp and mosh's 60000-61000/udp in on tailscale0 only. | Not composed (nimbus has no `ssh-in`), so it does not run. If it did, sshd would be on, which answer 1 rules out. |
+| `1791830300` | added | ssh-in | Enables sshd and lets 22/tcp and mosh's 60000-61000/udp in on tailscale0 only. | Composed since 2026-12-27, when nimbus took `ssh-in`: it runs once and turns sshd on, tailnet only. |
 | `1791858700` | added | hamr | Masks systemd-oomd, so memory pressure does not end the fleet's app.slice. | Not composed. If it ran, the laptop would lose oomd's protection for no fleet's sake. |
-| `1791858701` | added | hamr | Removes the hand-made /etc/sudoers.d/ssh-nopasswd once 50-onsen-agent-sudo is in place. | Not composed. If it ran, it would do nothing: neither file is there. |
+| `1791858701` | added | sudo | Removes the hand-made /etc/sudoers.d/ssh-nopasswd once 50-onsen-agent-sudo is in place. | Composed since 2026-12-27, when nimbus took `sudo`. It does nothing there: nimbus never had the hand-made file. |
 | `1791864400` | added | gaming | Opens Sunshine's streaming ports on tailscale0. | Not composed (nimbus has no `gaming`). If it ran, it would open ports with nothing listening. |
 | `1791972923` | added | base | Appends a line to an existing ~/.bashrc that sources ~/.config/bash/rc. | Appends the line once. |
 | `1791972924` | added | apps | Runs omarchy-install-browser brave and makes Brave the default browser. | Installs brave-bin, which has an aarch64 build (audit), and sets it as the default. |

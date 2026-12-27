@@ -1,0 +1,1 @@
+Sudo without a password for wheel, keeping the SSH agent socket, so agents can run privileged steps unattended.

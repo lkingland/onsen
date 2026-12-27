@@ -162,7 +162,7 @@ A machine being rebuilt first copies its `~/state` (and the other home folders) 
 ### System
 
 - **oomd.** Masked, because the agent fleet lives in `app.slice` and one oomd kill there ends every pane. Migration `1791858700`.
-- **Sudo.** Wheel needs no password for sudo, and sudo keeps `SSH_AUTH_SOCK`. File: `onsen/features/hamr/tree/etc/sudoers.d/50-onsen-agent-sudo`. Migration `1791858701` retires the hand-made `ssh-nopasswd` once this file is in place.
+- **Sudo.** Wheel needs no password for sudo, and sudo keeps `SSH_AUTH_SOCK`. File: `onsen/features/sudo/tree/etc/sudoers.d/50-onsen-agent-sudo`, the sudo feature, which aurora and nimbus both take. Migration `1791858701` retires the hand-made `ssh-nopasswd` once this file is in place.
 - **DNS.** Cloudflare over TLS (opportunistic), Quad9 as the fallback. File: `etc/systemd/resolved.conf.d/50-onsen-dns.conf`.
 - **Podman.** The rootless Podman API socket runs as a user service, declared in the dev feature's list (`onsen/features/dev/services`). Sunshine stays installed, and it is not started at login or by an update.
 - **Gaming: ntsync.** `onsen/features/gaming/tree/etc/modules-load.d/onsen-ntsync.conf` loads the kernel's ntsync module at boot, so Proton can use `/dev/ntsync` for Windows' NT synchronization primitives. The device is world read-write; no udev rule.

@@ -23,7 +23,7 @@ func nimbus(t *testing.T) (machine, *layers.Stack) {
 
 // notTaken is every feature nimbus's host file does not name and every other
 // host, as directories under onsen/. A feature switched on there, or added to
-// the fork, needs no change here. The three it could never want are checked.
+// the fork, needs no change here. The two it could never want are checked.
 func notTaken(t *testing.T) []string {
 	t.Helper()
 	_, s := nimbus(t)
@@ -40,7 +40,7 @@ func notTaken(t *testing.T) []string {
 			}
 		}
 	}
-	for _, l := range []string{"features/hamr", "features/ssh-in", "hosts/aurora"} {
+	for _, l := range []string{"features/hamr", "hosts/aurora"} {
 		if !slices.Contains(out, l) {
 			t.Fatalf("%s is not among the layers nimbus leaves out: %q", l, out)
 		}

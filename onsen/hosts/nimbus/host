@@ -4,3 +4,5 @@
 feature apps
 feature inference
 feature laptop
+feature sudo
+feature ssh-in
