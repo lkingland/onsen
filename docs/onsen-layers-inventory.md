@@ -31,6 +31,8 @@ Rows per layer and input. A migration counts twice, once among the paths and onc
 | `dictation` | 2 | 2 | 0 | 1 | 1 | **6** |
 | `printing` | 0 | 2 | 0 | 0 | 0 | **2** |
 | `ssh-in` | 2 | 0 | 0 | 0 | 1 | **3** |
+
+Since 2026-12-27 `ssh-in` also ships `etc/skel/.ssh/authorized_keys` (the YubiKey's key alone), added after the cut and so not in the counts above.
 | `hosts/aurora` | 14 | 12 | 1 | 0 | 2 | **29** |
 | All | 134 | 129 | 8 | 32 | 15 | **318** |
 
