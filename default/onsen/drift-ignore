@@ -50,6 +50,18 @@
 # overlay. A later change to the bar goes in by hand or omarchy bar.
 .config/omarchy/shell.json
 
+# Settings Omarchy's own commands keep in a new file, per machine: display text
+# size (shell.toml), language, camera tuning, voice, and the two files
+# tailscale-bridge writes; and the icon sets and screensavers it installs.
+.config/omarchy/shell.toml
+.config/omarchy/language
+.config/omarchy/camera.conf
+.config/omarchy/voice.json
+.config/omarchy/ssh/
+.config/omarchy/git/
+.config/omarchy/icons/*
+.config/omarchy/screensavers/*
+
 # omarchy-dictation-use (and its kin) take a lock beside the default they write.
 .config/omarchy/defaults/*.lock
 
