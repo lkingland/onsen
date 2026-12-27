@@ -1,6 +1,34 @@
 # The aarch64-apple platform's packages (a Mac), added to
-# default/onsen/packages (and in its format) on that platform.
+# default/onsen/packages (and in its format) on that platform. A Mac does not
+# read platforms/aarch64.
 #
-# None yet. What the Mac's image installs outside Quattro's lists (its boot
-# chain and firmware) belongs here, once `onsen update --check` on the first
-# one names it. A Mac does not read platforms/aarch64.
+# What the Mac's image installs outside Quattro's lists, as nimbus (a MacBook
+# Air) had it on 2026-12-27. Quattro's own Mac list names the rest
+# (omarchy-mac, omarchy-mac-boot, aurora-bless, the video decoder, widevine).
+
+# --- Kernel, boot chain and firmware ---------------------------------------------
+linux-aurora
+linux-aurora-headers
+aura                 # the bootloader for Apple Silicon, not the AUR helper of that name
+uboot-aurora
+limine
+limine-mkinitcpio-hook
+limine-snapper-sync
+mkinitcpio
+aurora-scripts       # maintenance: update-m1n1, the firmware and initramfs hooks
+aurora-fwextract     # takes the firmware from macOS
+omarchy-aurora-firmware
+
+# --- Graphics and sound ------------------------------------------------------------
+mesa-aurora
+vulkan-aurora
+alsa-ucm-conf-aurora
+aurora-audio
+speakerguardd        # keeps the speakers from being driven too hard
+
+# --- Base system the image adds ----------------------------------------------------
+archlinuxarm-keyring
+curl
+e2fsprogs
+gnupg
+iwd

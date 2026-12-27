@@ -1,0 +1,4 @@
+# The host nimbus's packages, added to default/onsen/packages (and in its
+# format) on that host.
+
+omarchy-boot-secure  # UEFI Secure Boot setup, which upstream leaves off Macs (they boot through m1n1); already here on 2026-12-27 and kept as found

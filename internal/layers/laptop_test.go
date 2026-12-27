@@ -48,7 +48,8 @@ func notTaken(t *testing.T) []string {
 }
 
 // Nimbus is not x86, so no .x86 list adds to it: not those of the features it
-// takes, nor of the rest.
+// takes, nor of the rest. What a Mac's own list names too (limine boots both)
+// is the Mac's.
 func TestNimbusDeclaresNothingOfAnX86List(t *testing.T) {
 	_, s := nimbus(t)
 	got := composition(t, s)
@@ -56,6 +57,7 @@ func TestNimbusDeclaresNothingOfAnX86List(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
+	macs := carries(t, filepath.Join(repo, "onsen/platforms/aarch64-apple"))
 	checked := 0
 	for _, l := range append(lists, filepath.Join(repo, "onsen/platforms/x86/packages")) {
 		dir := t.TempDir()
@@ -65,6 +67,9 @@ func TestNimbusDeclaresNothingOfAnX86List(t *testing.T) {
 		}
 		put(t, filepath.Join(dir, filepath.Base(l)), string(data))
 		for _, item := range carries(t, dir) {
+			if slices.Contains(macs, item) {
+				continue
+			}
 			checked++
 			if got[item] {
 				t.Errorf("nimbus gets %s from %s", item, l)
