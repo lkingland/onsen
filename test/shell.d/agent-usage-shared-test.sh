@@ -35,6 +35,8 @@ home = work / "home"
 home.mkdir()
 os.environ["HOME"] = str(home)
 os.environ["XDG_CACHE_HOME"] = str(work / "cache")
+os.environ["XDG_RUNTIME_DIR"] = str(work / "run")
+(work / "run").mkdir()
 os.environ["XDG_DATA_HOME"] = str(home / ".local" / "share")
 for name in ("PI_CODING_AGENT_DIR", "PI_CODING_AGENT_SESSION_DIR", "OPENCODE_DB"):
   os.environ.pop(name, None)
@@ -1519,6 +1521,52 @@ deep_header = work / "deep-header.jsonl"
 deep_header.write_text("[" * 200_000 + "\n")
 check("a session header nested deeper than the parser goes names no parent instead of stopping the scan",
       collectors.pi_parent_session(str(deep_header)) is None)
+
+# The scan index is rewritten whole each time a transcript changes, so it is
+# kept in memory (Onsen, Hamr#1207-5) where the session has a runtime directory.
+index_reads = []
+read_transcripts = collectors._claude_code_read_transcripts
+collectors._claude_code_read_transcripts = lambda files, previous: index_reads.append(len(previous)) or read_transcripts(files, previous)
+
+
+def index_scan():
+  rows, complete = collectors.claude_code_usage("claude", claude_home / "projects", base_url="")
+  return sorted(map(str, rows)), complete
+
+
+def indexes(root):
+  return [path.name for path in sorted(root.rglob("claude-index-*.json"))]
+
+
+unindexed = collectors.claude_code_usage("claude", claude_home / "projects", None, "")
+index_reads.clear()
+cold, warm = index_scan(), index_scan()
+check(
+  "the scan index is in the runtime directory, not on disk",
+  indexes(work / "run" / "omarchy" / "agent-usage") and not indexes(work / "cache"),
+  f"run {indexes(work / 'run')} cache {indexes(work / 'cache')}",
+)
+check(
+  "an index gives the rows a scan without one does, and the second scan reads no transcript again",
+  cold == warm == (sorted(map(str, unindexed[0])), unindexed[1]) and cold[0] and index_reads == [0],
+  f"{index_reads}\n{cold}\n{warm}\n{unindexed}",
+)
+unwritable = work / "unwritable"
+unwritable.mkdir(mode=0o500)
+for description, runtime in (("unset", None), ("missing", work / "nowhere"), ("not writable", unwritable)):
+  os.environ.pop("XDG_RUNTIME_DIR", None)
+  if runtime:
+    os.environ["XDG_RUNTIME_DIR"] = str(runtime)
+  rows = index_scan()
+  check(
+    f"with the runtime directory {description} the scan index is under the cache",
+    rows == cold and len(indexes(work / "cache")) == 1 and not (work / "nowhere").exists(),
+    f"cache {indexes(work / 'cache')}",
+  )
+  for path in (work / "cache").rglob("claude-index-*"):
+    path.unlink()
+os.environ["XDG_RUNTIME_DIR"] = str(work / "run")
+collectors._claude_code_read_transcripts = read_transcripts
 
 # --------------------------------------------------------------- accounts
 

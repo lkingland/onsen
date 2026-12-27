@@ -1971,7 +1971,23 @@ CLAUDE_CODE_COST_MODEL_SUFFIX = re.compile(r"\[1m\]$", re.IGNORECASE)
 
 def claude_code_index_path(projects: Path) -> Path:
   digest = hashlib.sha1(str(projects).encode("utf-8", "surrogatepass")).hexdigest()[:16]
-  return cache_root() / f"claude-index-{digest}.json"
+  return _claude_code_index_root() / f"claude-index-{digest}.json"
+
+
+# Onsen (Hamr#1207-5): each scan that finds a changed transcript writes the
+# whole index again, 28 MB some 230 times a day, 6 GB a day to the SSD. In the
+# runtime directory it stays in memory, and the first scan after a boot reads
+# every transcript.
+def _claude_code_index_root() -> Path:
+  runtime = Path(os.environ.get("XDG_RUNTIME_DIR") or "/nonexistent")
+  root = runtime / "omarchy" / "agent-usage"
+  try:
+    if runtime.is_dir():
+      root.mkdir(parents=True, exist_ok=True)
+      return root
+  except OSError:
+    pass
+  return cache_root()
 
 
 # Records hold local days, so an index is only true in the timezone that
