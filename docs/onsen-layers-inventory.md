@@ -184,6 +184,7 @@ Every path of `jj diff --from quattro@upstream --to master --summary`, leaving o
 | `config/omarchy/branding/screensaver.txt` | C | base | Copied from logo.txt: the edition's branding, shown by the stock screensaver. |
 | `config/omarchy/defaults/agent` | A | apps | Selects `claude` as Omarchy's agent; it needs claude-code, which is in `apps`. |
 | `config/omarchy/defaults/dictation` | M | dictation | Edited in place: see the edits table. |
+| `config/omarchy/defaults/qconsole` | A | base | What the Quake console starts. Upstream's migration writes it on every machine that lacks it, whatever its layers. |
 | `config/omarchy/extensions/omarchy-menu.jsonc` | M | base | Edited in place: see the edits table. |
 | `config/omarchy/plugins/onsen.beacon/Beacon.qml` | A | base | The focus beacon that base bindings.lua summons when Super is held. |
 | `config/omarchy/plugins/onsen.beacon/locate.py` | A | base | The focus beacon that base bindings.lua summons when Super is held. |

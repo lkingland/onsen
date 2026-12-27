@@ -129,6 +129,41 @@ func TestTheBaseHoldsNoFileOfALayerNimbusLeavesOut(t *testing.T) {
 	}
 }
 
+// Upstream's migration 1798327487 writes what the Quake console starts on any
+// machine that has no such file, whatever its layers. So every machine ships
+// the file, as the migration writes it: `onsen update` stops on one it does
+// not ship.
+func TestEveryMachineShipsWhatTheQuakeConsoleStarts(t *testing.T) {
+	const file = ".config/omarchy/defaults/qconsole"
+	read := func(path string) string {
+		t.Helper()
+		data, err := os.ReadFile(path)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return string(data)
+	}
+	for name, m := range map[string]machine{
+		"aurora":               compose(t),
+		"nimbus":               composeHost(t, "nimbus", "aarch64-apple", ""),
+		"a host with no layer": composeHost(t, "bare", "x86", "# none\n"),
+	} {
+		ships, err := os.ReadFile(filepath.Join(m.home, file))
+		if err != nil {
+			t.Errorf("%s: %v", name, err)
+			continue
+		}
+		if err := os.Remove(filepath.Join(m.home, file)); err != nil {
+			t.Fatal(err)
+		}
+		put(t, filepath.Join(m.bin, "omarchy-default-qconsole"), read(filepath.Join(repo, "bin/omarchy-default-qconsole")))
+		m.run(t, "bash", "-c", read(filepath.Join(repo, "migrations/1798327487.sh")))
+		if wrote := read(filepath.Join(m.home, file)); string(ships) != wrote {
+			t.Errorf("%s ships %q, and the migration writes %q", name, ships, wrote)
+		}
+	}
+}
+
 // content is what the file or link at path holds: a link's is its target.
 func content(t *testing.T, path string) string {
 	t.Helper()
